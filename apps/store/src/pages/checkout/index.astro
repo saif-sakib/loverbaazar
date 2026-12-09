@@ -1,6 +1,7 @@
 ---
 import Base from "../../layouts/Base.astro";
 import { SITE, LIVE, telOf } from "../../lib/shop";
+import divisions from "../../../../api/delivery-districts.json";
 const site = import.meta.env.PUBLIC_TURNSTILE_SITE;
 ---
 
@@ -51,6 +52,19 @@ const site = import.meta.env.PUBLIC_TURNSTILE_SITE;
         <legend class="sr-only">Delivery and payment details</legend>
         <h2 class="checkout-heading">Delivery &amp; payment</h2>
         <label class="field">
+          District <span lang="bn">জেলা</span>
+          <select name="district" required autocomplete="shipping address-level2">
+            <option value="">Choose your district</option>
+            {divisions.map((division) => (
+              <optgroup label={`${division.name} Division · ${division.bangla}`}>
+                {division.districts.map((district) => (
+                  <option value={district.code}>{district.name} · {district.bangla}</option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+        <label class="field">
           Delivery area<select name="area" required></select>
         </label>
         <p class="checkout-estimate" data-checkout-total role="status" hidden></p>
@@ -65,9 +79,13 @@ const site = import.meta.env.PUBLIC_TURNSTILE_SITE;
           <span class="field-help" id="checkout-phone-help">We’ll call this number to confirm your order.</span>
         </label>
         <label class="field">
-          Full delivery address<textarea name="address" rows="2" required minlength="5" maxlength="500" autocomplete="street-address"
+          Upazila, thana or city area
+          <input name="locality" required maxlength="100" autocomplete="shipping address-level3" />
+        </label>
+        <label class="field">
+          Street or village address<textarea name="address" rows="2" required minlength="5" maxlength="500" autocomplete="shipping street-address"
             aria-describedby="checkout-address-help"></textarea>
-          <span class="field-help" id="checkout-address-help">Include your house and road or village, area and district.</span>
+          <span class="field-help" id="checkout-address-help">Include your house or flat, road or village, and a nearby landmark if helpful.</span>
         </label>
         <label class="field">
           Payment<select name="payment" aria-describedby="checkout-payment-help"></select>

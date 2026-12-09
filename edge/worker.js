@@ -6,6 +6,7 @@ const forward = (request, env, url, init = {}) => {
   headers.set("X-Origin-Secret", env.ORIGIN_SECRET);
   // Set here, not read from the browser, so nobody can dodge the API's rate limits.
   headers.set("X-Client-IP", request.headers.get("CF-Connecting-IP") || "");
+  if (url.pathname === "/api/checkout") headers.set("X-Checkout-Address-Version", "2");
   return fetch(new URL(url.pathname + url.search, env.API_ORIGIN), {
     method: request.method,
     headers,

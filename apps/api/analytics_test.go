@@ -30,22 +30,33 @@ func TestHealthHeadAndGetWithoutDB(t *testing.T) {
 	}
 }
 
-func TestAnalyticsUnconfiguredReturnsRealOrdersOnly(t *testing.T) {
+func TestAnalyticsCountsOrdersByPlacementAndSalesByDelivery(t *testing.T) {
 	reset(t)
 	t.Setenv("CLOUDFLARE_ANALYTICS_TOKEN", "")
 	t.Setenv("CLOUDFLARE_ACCOUNT_ID", "")
 
 	oldNow := analyticsNow
-	fixedNow := time.Date(2026, 11, 21, 1, 0, 0, 0, dhakaTZ)
+	fixedNow := time.Date(2026, 12, 1, 1, 0, 0, 0, dhakaTZ)
 	analyticsNow = func() time.Time { return fixedNow }
 	defer func() { analyticsNow = oldNow }()
 
-	code, _ := call(t, nil, "POST", "/api/checkout", order(nil, M{"id": 1, "qty": 1}), false)
+	code, placed := call(t, nil, "POST", "/api/checkout", order(nil, M{"id": 1, "qty": 1}), false)
 	if code != 200 {
 		t.Fatalf("checkout status = %d", code)
 	}
-	if _, err := db.Exec(bg, `UPDATE orders SET created_at=$1`, fixedNow.UTC()); err != nil {
+	if _, err := db.Exec(bg, `UPDATE orders SET created_at=$1`, fixedNow.Add(-2*time.Hour).UTC()); err != nil {
 		t.Fatal(err)
+	}
+	path := "/api/admin/orders/" + placed["number"].(string)
+	if code, out := call(t, nil, "PUT", path, M{"status": "delivered"}, true); code != 200 {
+		t.Fatalf("deliver: %d %v", code, out)
+	}
+	// A note save must preserve the sale date. Both fixture timestamps are on November 30 in UTC.
+	if _, err := db.Exec(bg, `UPDATE orders SET delivered_at=$1`, fixedNow.UTC()); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := call(t, nil, "PUT", path, M{"adminNote": "Confirmed with courier"}, true); code != 200 {
+		t.Fatalf("save note: %d %v", code, out)
 	}
 
 	code, res := call(t, nil, "GET", "/api/admin/analytics", nil, true)
@@ -60,11 +71,15 @@ func TestAnalyticsUnconfiguredReturnsRealOrdersOnly(t *testing.T) {
 		t.Fatalf("missingConfig = %v", missing)
 	}
 	today := res["today"].(M)
-	if today["day"] != "2026-11-21" || today["hasVisitors"] != false || today["orders"].(float64) != 1 || today["sales"].(float64) != 1060 {
+	if today["day"] != "2026-12-01" || today["hasVisitors"] != false || today["orders"] != float64(0) || today["delivered"] != float64(1) || today["sales"] != float64(1060) {
 		t.Fatalf("today = %v", today)
 	}
+	yesterday := res["yesterday"].(M)
+	if yesterday["day"] != "2026-11-30" || yesterday["orders"] != float64(1) || yesterday["delivered"] != float64(0) || yesterday["sales"] != float64(0) {
+		t.Fatalf("yesterday = %v", yesterday)
+	}
 	l7 := res["last7Days"].(M)
-	if l7["orders"].(float64) != 1 || l7["sales"].(float64) != 1060 || l7["daysRecorded"].(float64) != 0 || len(l7["days"].([]any)) != 7 {
+	if l7["orders"] != float64(1) || l7["delivered"] != float64(1) || l7["sales"] != float64(1060) || l7["daysRecorded"] != float64(0) || len(l7["days"].([]any)) != 7 {
 		t.Fatalf("last7Days = %v", l7)
 	}
 	months := res["months"].([]any)
@@ -72,8 +87,19 @@ func TestAnalyticsUnconfiguredReturnsRealOrdersOnly(t *testing.T) {
 		t.Fatalf("months length = %d", len(months))
 	}
 	curMonth := months[11].(M)
-	if curMonth["month"] != "2026-11" || curMonth["orders"].(float64) != 1 || curMonth["avgPerDay"] != nil || curMonth["changePct"] != nil {
+	if curMonth["month"] != "2026-12" || curMonth["orders"] != float64(0) || curMonth["delivered"] != float64(1) || curMonth["sales"] != float64(1060) || curMonth["avgPerDay"] != nil || curMonth["changePct"] != nil {
 		t.Fatalf("current month = %v", curMonth)
+	}
+	if code, out := call(t, nil, "PUT", path, M{"status": "returned"}, true); code != 200 {
+		t.Fatalf("return: %d %v", code, out)
+	}
+	code, res = call(t, nil, "GET", "/api/admin/analytics", nil, true)
+	if code != 200 {
+		t.Fatalf("analytics after return: %d %v", code, res)
+	}
+	l7 = res["last7Days"].(M)
+	if l7["orders"] != float64(1) || l7["delivered"] != float64(0) || l7["sales"] != float64(0) {
+		t.Fatalf("last7Days after return = %v", l7)
 	}
 }
 
@@ -159,6 +185,19 @@ func TestAnalyticsSyncDhakaBucketingCacheAndFallback(t *testing.T) {
 	oldURL := cloudflareGraphQLURL
 	cloudflareGraphQLURL = srv.URL
 	defer func() { cloudflareGraphQLURL = oldURL }()
+	if code, out := call(t, nil, "POST", "/api/checkout", order(nil, M{"id": 1, "qty": 4}), false); code != 200 {
+		t.Fatalf("place pending order: %d %v", code, out)
+	}
+	code, placed := call(t, nil, "POST", "/api/checkout", order(nil, M{"id": 1, "qty": 2}), false)
+	if code != 200 {
+		t.Fatalf("place delivered order: %d %v", code, placed)
+	}
+	if code, out := call(t, nil, "PUT", "/api/admin/orders/"+placed["number"].(string), M{"status": "delivered"}, true); code != 200 {
+		t.Fatalf("deliver: %d %v", code, out)
+	}
+	if _, err := db.Exec(bg, `UPDATE orders SET created_at=$1,delivered_at=CASE WHEN status='delivered' THEN $2::timestamptz END`, fixedNow.AddDate(0, 0, -45), fixedNow); err != nil {
+		t.Fatal(err)
+	}
 
 	code, res := call(t, nil, "GET", "/api/admin/analytics", nil, true)
 	if code != 200 || cfCalls != 0 || res["refreshDue"] != true {
@@ -208,7 +247,7 @@ func TestAnalyticsSyncDhakaBucketingCacheAndFallback(t *testing.T) {
 		t.Fatalf("topPages = %v", pages)
 	}
 	p0 := pages[0].(M)
-	if p0["path"] != "/product/p1/" || p0["title"] != "Product 1" || p0["kind"] != "product" || p0["productId"].(float64) != 1 || p0["price"].(float64) != 1000 || p0["stock"].(float64) != 50 {
+	if p0["path"] != "/product/p1/" || p0["title"] != "Product 1" || p0["kind"] != "product" || p0["productId"] != float64(1) || p0["price"] != float64(1000) || p0["stock"] != float64(44) || p0["sold30d"] != float64(2) {
 		t.Fatalf("enriched topPage = %v", p0)
 	}
 	refs := bd["referrers"].([]any)
@@ -226,7 +265,7 @@ func TestAnalyticsSyncDhakaBucketingCacheAndFallback(t *testing.T) {
 	if code != 200 || cfCalls != prevCalls {
 		t.Fatalf("dashboard status=%d cfCalls=%d->%d", code, prevCalls, cfCalls)
 	}
-	// Note: dashboard uses Postgres now(), while fixedNow is mocked in tests, so just verify field presence unless DB clock matches.
+	// The dashboard uses the live clock, so only check field presence here.
 	if _, ok := dash["todayVisitors"]; !ok {
 		t.Fatalf("dashboard missing todayVisitors field: %v", dash)
 	}

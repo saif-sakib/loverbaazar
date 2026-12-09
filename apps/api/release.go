@@ -32,6 +32,10 @@ var publishSQL string
 
 //go:embed migrations-v9.sql
 var offerRevisionSQL string
+
+//go:embed migrations-v10.sql
+var orderDeliverySQL string
+
 var localPublishMu sync.Mutex
 var buildsMu sync.RWMutex
 var builds = map[string]struct {
@@ -100,7 +104,7 @@ func migrate(ctx context.Context) error {
 		if _, e := tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations(version INT PRIMARY KEY, checksum TEXT NOT NULL, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())`); e != nil {
 			return e
 		}
-		for i, sql := range []string{schema, migrationSQL, catalogMigrationSQL, notificationSQL, productPhotoSQL, orderUpdateMailSQL, analyticsSQL, publishSQL, offerRevisionSQL} {
+		for i, sql := range []string{schema, migrationSQL, catalogMigrationSQL, notificationSQL, productPhotoSQL, orderUpdateMailSQL, analyticsSQL, publishSQL, offerRevisionSQL, orderDeliverySQL} {
 			sum := hashTok(sql)
 			var old string
 			e := tx.QueryRow(ctx, `SELECT checksum FROM schema_migrations WHERE version=$1`, i+1).Scan(&old)

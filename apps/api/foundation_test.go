@@ -69,8 +69,44 @@ func TestRetryCannotReadDifferentOrder(t *testing.T) {
 	if c, _ := call(t, nil, "POST", "/api/checkout", changed, false); c != 409 {
 		t.Fatal(c)
 	}
+	changed = order(M{"key": "secret-retry-key", "district": "BD-13"}, M{"id": 1, "qty": 1})
+	if c, _ := call(t, nil, "POST", "/api/checkout", changed, false); c != 409 {
+		t.Fatal(c)
+	}
 	if c, _ := call(t, nil, "POST", "/api/checkout", first, false); c != 200 {
 		t.Fatal(c)
+	}
+}
+
+func TestCheckoutAddressDuringWorkerRelease(t *testing.T) {
+	reset(t)
+	t.Setenv("ORIGIN_SECRET", "test-checkout-origin")
+	payload := order(M{"key": "previous-worker-order"}, M{"id": 1, "qty": 1})
+	delete(payload, "district")
+	delete(payload, "locality")
+	send := func(version string, expected int) M {
+		t.Helper()
+		body, _ := json.Marshal(payload)
+		r := httptest.NewRequest("POST", "https://api.internal/api/checkout", strings.NewReader(string(body)))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("X-Origin-Secret", "test-checkout-origin")
+		r.Header.Set("X-Shop-Host", "shop.test")
+		r.Header.Set("X-Checkout-Address-Version", version)
+		w := httptest.NewRecorder()
+		router().ServeHTTP(w, r)
+		if w.Code != expected {
+			t.Fatalf("address contract %q: %d, want %d: %s", version, w.Code, expected, w.Body.String())
+		}
+		var out M
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	send("2", 400)
+	original := send("", 200)
+	if retry := send("2", 200); retry["number"] != original["number"] || stockOf(t, 1) != 49 {
+		t.Fatalf("legacy retry did not reuse the order: %v %v", original, retry)
 	}
 }
 func TestMigrationLockAndChecksums(t *testing.T) {
@@ -505,7 +541,7 @@ func TestCheckoutMeasurementCountsCommittedOrdersOnce(t *testing.T) {
 	t.Setenv("TURNSTILE_SECRET", "fixture-secret")
 	logs := answer(t, 200, `{"success":true,"hostname":"shop.test"}`)
 	handler := router()
-	body := `{"items":[{"id":1,"qty":1}],"name":"Private fixture name","phone":"১৭১১১১১১১১","address":"গোপন ঠিকানা, যশোর","area":"jashore","payment":"cod","key":"fixture-idempotency"}`
+	body := `{"items":[{"id":1,"qty":1}],"name":"Private fixture name","phone":"১৭১১১১১১১১","address":"গোপন ঠিকানা","district":"BD-22","locality":"যশোর সদর","area":"jashore","payment":"cod","key":"fixture-idempotency"}`
 	send := func(host, data string, expected int) {
 		t.Helper()
 		r := httptest.NewRequest("POST", "https://"+host+"/api/checkout", strings.NewReader(data))

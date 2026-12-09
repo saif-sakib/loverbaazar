@@ -58,10 +58,19 @@ for (const name of selected) {
     for (const route of ['/', '/shop/', product, '/cart/', '/checkout/', '/track/', '/admin/']) {
       await page.goto(route);
       if (route === product) await page.waitForFunction(() => document.querySelector('[data-main]')?.naturalWidth === 2);
+      if (route === '/checkout/') await page.locator('[data-checkout]').waitFor();
       for (const [width, height] of dimensions) {
         await page.setViewportSize({ width, height });
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
           `${name} ${route} has page overflow at ${width}×${height}`);
+        if (route === '/checkout/') {
+          await page.locator('[name="district"]').selectOption('BD-22');
+          for (const field of ['district', 'locality', 'address']) {
+            const box = await page.locator(`[name="${field}"]`).boundingBox();
+            assert.ok(box && box.height >= 44 && box.x >= 0 && box.x + box.width <= width,
+              `${name} ${field} fits at ${width}px`);
+          }
+        }
       }
       if (screenshots && ['/checkout/', product, '/admin/'].includes(route)) {
         await page.setViewportSize({ width: 375, height: 812 });

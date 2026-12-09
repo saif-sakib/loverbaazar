@@ -228,6 +228,7 @@ type analyticsDaySummary struct {
 	Visitors    int64   `json:"visitors"`
 	Pageviews   int64   `json:"pageviews"`
 	Orders      int64   `json:"orders"`
+	Delivered   int64   `json:"delivered"`
 	Sales       int64   `json:"sales"`
 	HasVisitors bool    `json:"hasVisitors"`
 	SampleRate  float64 `json:"sampleRate"`
@@ -238,11 +239,13 @@ type analytics7DaySummary struct {
 	Visitors         int64                 `json:"visitors"`
 	Pageviews        int64                 `json:"pageviews"`
 	Orders           int64                 `json:"orders"`
+	Delivered        int64                 `json:"delivered"`
 	Sales            int64                 `json:"sales"`
 	DaysRecorded     int                   `json:"daysRecorded"`
 	PrevVisitors     int64                 `json:"prevVisitors"`
 	PrevPageviews    int64                 `json:"prevPageviews"`
 	PrevOrders       int64                 `json:"prevOrders"`
+	PrevDelivered    int64                 `json:"prevDelivered"`
 	PrevSales        int64                 `json:"prevSales"`
 	PrevDaysRecorded int                   `json:"prevDaysRecorded"`
 	Days             []analyticsDaySummary `json:"days"`
@@ -255,6 +258,7 @@ type analyticsMonthSummary struct {
 	Visitors     int64    `json:"visitors"`
 	Pageviews    int64    `json:"pageviews"`
 	Orders       int64    `json:"orders"`
+	Delivered    int64    `json:"delivered"`
 	Sales        int64    `json:"sales"`
 	DaysRecorded int      `json:"daysRecorded"`
 	DaysInPeriod int      `json:"daysInPeriod"`
@@ -459,7 +463,7 @@ var staticPageTitles = map[string][2]string{
 	"/online-shopping-jashore":  {"Online shopping in Jashore", "page"},
 }
 
-func enrichTopPages(ctx context.Context, pages []analyticsPathRow) {
+func enrichTopPages(ctx context.Context, pages []analyticsPathRow, today time.Time) {
 	if len(pages) == 0 {
 		return
 	}
@@ -544,8 +548,8 @@ func enrichTopPages(ctx context.Context, pages []analyticsPathRow) {
 				SELECT oi.product_id, coalesce(sum(oi.qty), 0)
 				FROM order_items oi
 				JOIN orders o ON o.id = oi.order_id
-				WHERE oi.product_id = ANY($1) AND o.status NOT IN `+outStatuses+` AND o.created_at > now() - interval '30 days'
-				GROUP BY oi.product_id`, ids)
+				WHERE oi.product_id = ANY($1) AND o.status = 'delivered' AND o.delivered_at >= $2 AND o.delivered_at < $3
+				GROUP BY oi.product_id`, ids, today.AddDate(0, 0, -29), today.AddDate(0, 0, 1))
 			if err == nil {
 				for srows.Next() {
 					var pid, sold int64
@@ -1162,41 +1166,35 @@ func buildAnalyticsReport(ctx context.Context, now time.Time, cfg analyticsConfi
 	monthStart12 := curMonthStart.AddDate(0, -11, 0)
 
 	type monthTotals struct {
-		visitors, pageviews int64
-		orders, sales       int64
-		days, sampledDays   int
+		visitors, pageviews      int64
+		orders, delivered, sales int64
+		days, sampledDays        int
 	}
 	monthsByDate := map[string]monthTotals{}
 	recentDays := map[string]analyticsDaySummary{}
 	var lastSaved time.Time
 
-	// Read the archive once for both charts, with one indexed pass over the order date range.
-	rows, err := db.Query(ctx, `
-		WITH order_days AS (
-		  SELECT (created_at AT TIME ZONE 'Asia/Dhaka')::date AS day, count(*) AS orders, sum(total) AS sales
-		  FROM orders
-		  WHERE created_at >= ($1::date::timestamp AT TIME ZONE 'Asia/Dhaka')
-		    AND created_at < (($2::date + 1)::timestamp AT TIME ZONE 'Asia/Dhaka')
-		    AND status NOT IN `+outStatuses+`
-		  GROUP BY day
-		)
+	// Read the traffic archive once and aggregate placements and deliveries using their date indexes.
+	rows, err := db.Query(ctx, `WITH order_days AS (`+dailyOrderActivitySQL+`)
 		SELECT to_char(day, 'YYYY-MM-DD'), coalesce(a.visitors,0), coalesce(a.pageviews,0),
 		       a.day IS NOT NULL, coalesce(a.sample_rate,1), coalesce(a.finalized,false), a.updated_at,
-		       coalesce(o.orders,0), coalesce(o.sales,0)
-		FROM (SELECT * FROM analytics_daily WHERE day BETWEEN $1::date AND $2::date) a
-		FULL JOIN order_days o USING(day)`, monthStart12.Format("2006-01-02"), todayStr)
+		       coalesce(o.orders,0), coalesce(o.delivered,0), coalesce(o.sales,0)
+		FROM (SELECT * FROM analytics_daily WHERE day BETWEEN ($1::timestamptz AT TIME ZONE 'Asia/Dhaka')::date
+		                                        AND ($2::timestamptz AT TIME ZONE 'Asia/Dhaka')::date - 1) a
+		FULL JOIN order_days o USING(day)`, monthStart12, today.AddDate(0, 0, 1))
 	if err != nil {
 		return analyticsReport{}, err
 	}
 	var d analyticsDaySummary
 	var updatedAt *time.Time
-	_, err = pgx.ForEachRow(rows, []any{&d.Day, &d.Visitors, &d.Pageviews, &d.HasVisitors, &d.SampleRate, &d.Finalized, &updatedAt, &d.Orders, &d.Sales}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&d.Day, &d.Visitors, &d.Pageviews, &d.HasVisitors, &d.SampleRate, &d.Finalized, &updatedAt, &d.Orders, &d.Delivered, &d.Sales}, func() error {
 		if d.Day >= start14Str {
 			recentDays[d.Day] = d
 		}
 		key := d.Day[:7]
 		month := monthsByDate[key]
 		month.orders += d.Orders
+		month.delivered += d.Delivered
 		month.sales += d.Sales
 		if d.HasVisitors {
 			month.visitors += d.Visitors
@@ -1227,6 +1225,7 @@ func buildAnalyticsReport(ctx context.Context, now time.Time, cfg analyticsConfi
 		day := dayAt(today.AddDate(0, 0, offset).Format("2006-01-02"))
 		if offset < -6 {
 			last7.PrevOrders += day.Orders
+			last7.PrevDelivered += day.Delivered
 			last7.PrevSales += day.Sales
 			if day.HasVisitors {
 				last7.PrevVisitors += day.Visitors
@@ -1235,6 +1234,7 @@ func buildAnalyticsReport(ctx context.Context, now time.Time, cfg analyticsConfi
 			}
 		} else {
 			last7.Orders += day.Orders
+			last7.Delivered += day.Delivered
 			last7.Sales += day.Sales
 			if day.HasVisitors {
 				last7.Visitors += day.Visitors
@@ -1275,6 +1275,7 @@ func buildAnalyticsReport(ctx context.Context, now time.Time, cfg analyticsConfi
 			Visitors:     month.visitors,
 			Pageviews:    month.pageviews,
 			Orders:       month.orders,
+			Delivered:    month.delivered,
 			Sales:        month.sales,
 			DaysRecorded: month.days,
 			DaysInPeriod: daysInPeriod,
@@ -1304,7 +1305,7 @@ func buildAnalyticsReport(ctx context.Context, now time.Time, cfg analyticsConfi
 	if !lastSaved.IsZero() {
 		syncedAt = lastSaved.UTC().Format(time.RFC3339)
 	}
-	enrichTopPages(ctx, breakdowns.TopPages)
+	enrichTopPages(ctx, breakdowns.TopPages, today)
 	lowStock := 5
 	if live, _, err := loadSettings(ctx); err == nil && live.LowStock > 0 {
 		lowStock = live.LowStock

@@ -1,0 +1,82 @@
+[
+  { "name": "Barishal", "bangla": "বরিশাল", "districts": [
+    { "code": "BD-02", "name": "Barguna", "bangla": "বরগুনা" },
+    { "code": "BD-06", "name": "Barishal", "bangla": "বরিশাল" },
+    { "code": "BD-07", "name": "Bhola", "bangla": "ভোলা" },
+    { "code": "BD-25", "name": "Jhalakathi", "bangla": "ঝালকাঠি" },
+    { "code": "BD-51", "name": "Patuakhali", "bangla": "পটুয়াখালী" },
+    { "code": "BD-50", "name": "Pirojpur", "bangla": "পিরোজপুর" }
+  ] },
+  { "name": "Chattogram", "bangla": "চট্টগ্রাম", "districts": [
+    { "code": "BD-01", "name": "Bandarban", "bangla": "বান্দরবান" },
+    { "code": "BD-04", "name": "Brahmanbaria", "bangla": "ব্রাহ্মণবাড়িয়া" },
+    { "code": "BD-09", "name": "Chandpur", "bangla": "চাঁদপুর" },
+    { "code": "BD-10", "name": "Chattogram", "bangla": "চট্টগ্রাম" },
+    { "code": "BD-11", "name": "Cox's Bazar", "bangla": "কক্সবাজার" },
+    { "code": "BD-08", "name": "Cumilla", "bangla": "কুমিল্লা" },
+    { "code": "BD-16", "name": "Feni", "bangla": "ফেনী" },
+    { "code": "BD-29", "name": "Khagrachhari", "bangla": "খাগড়াছড়ি" },
+    { "code": "BD-31", "name": "Lakshmipur", "bangla": "লক্ষ্মীপুর" },
+    { "code": "BD-47", "name": "Noakhali", "bangla": "নোয়াখালী" },
+    { "code": "BD-56", "name": "Rangamati", "bangla": "রাঙ্গামাটি" }
+  ] },
+  { "name": "Dhaka", "bangla": "ঢাকা", "districts": [
+    { "code": "BD-13", "name": "Dhaka", "bangla": "ঢাকা" },
+    { "code": "BD-15", "name": "Faridpur", "bangla": "ফরিদপুর" },
+    { "code": "BD-18", "name": "Gazipur", "bangla": "গাজীপুর" },
+    { "code": "BD-17", "name": "Gopalganj", "bangla": "গোপালগঞ্জ" },
+    { "code": "BD-26", "name": "Kishoreganj", "bangla": "কিশোরগঞ্জ" },
+    { "code": "BD-36", "name": "Madaripur", "bangla": "মাদারীপুর" },
+    { "code": "BD-33", "name": "Manikganj", "bangla": "মানিকগঞ্জ" },
+    { "code": "BD-35", "name": "Munshiganj", "bangla": "মুন্সীগঞ্জ" },
+    { "code": "BD-40", "name": "Narayanganj", "bangla": "নারায়ণগঞ্জ" },
+    { "code": "BD-42", "name": "Narsingdi", "bangla": "নরসিংদী" },
+    { "code": "BD-53", "name": "Rajbari", "bangla": "রাজবাড়ী" },
+    { "code": "BD-62", "name": "Shariatpur", "bangla": "শরীয়তপুর" },
+    { "code": "BD-63", "name": "Tangail", "bangla": "টাঙ্গাইল" }
+  ] },
+  { "name": "Khulna", "bangla": "খুলনা", "districts": [
+    { "code": "BD-05", "name": "Bagerhat", "bangla": "বাগেরহাট" },
+    { "code": "BD-12", "name": "Chuadanga", "bangla": "চুয়াডাঙ্গা" },
+    { "code": "BD-22", "name": "Jashore", "bangla": "যশোর" },
+    { "code": "BD-23", "name": "Jhenaidah", "bangla": "ঝিনাইদহ" },
+    { "code": "BD-27", "name": "Khulna", "bangla": "খুলনা" },
+    { "code": "BD-30", "name": "Kushtia", "bangla": "কুষ্টিয়া" },
+    { "code": "BD-37", "name": "Magura", "bangla": "মাগুরা" },
+    { "code": "BD-39", "name": "Meherpur", "bangla": "মেহেরপুর" },
+    { "code": "BD-43", "name": "Narail", "bangla": "নড়াইল" },
+    { "code": "BD-58", "name": "Satkhira", "bangla": "সাতক্ষীরা" }
+  ] },
+  { "name": "Mymensingh", "bangla": "ময়মনসিংহ", "districts": [
+    { "code": "BD-21", "name": "Jamalpur", "bangla": "জামালপুর" },
+    { "code": "BD-34", "name": "Mymensingh", "bangla": "ময়মনসিংহ" },
+    { "code": "BD-41", "name": "Netrakona", "bangla": "নেত্রকোণা" },
+    { "code": "BD-57", "name": "Sherpur", "bangla": "শেরপুর" }
+  ] },
+  { "name": "Rajshahi", "bangla": "রাজশাহী", "districts": [
+    { "code": "BD-03", "name": "Bogura", "bangla": "বগুড়া" },
+    { "code": "BD-45", "name": "Chapai Nawabganj", "bangla": "চাঁপাইনবাবগঞ্জ" },
+    { "code": "BD-24", "name": "Joypurhat", "bangla": "জয়পুরহাট" },
+    { "code": "BD-48", "name": "Naogaon", "bangla": "নওগাঁ" },
+    { "code": "BD-44", "name": "Natore", "bangla": "নাটোর" },
+    { "code": "BD-49", "name": "Pabna", "bangla": "পাবনা" },
+    { "code": "BD-54", "name": "Rajshahi", "bangla": "রাজশাহী" },
+    { "code": "BD-59", "name": "Sirajganj", "bangla": "সিরাজগঞ্জ" }
+  ] },
+  { "name": "Rangpur", "bangla": "রংপুর", "districts": [
+    { "code": "BD-14", "name": "Dinajpur", "bangla": "দিনাজপুর" },
+    { "code": "BD-19", "name": "Gaibandha", "bangla": "গাইবান্ধা" },
+    { "code": "BD-28", "name": "Kurigram", "bangla": "কুড়িগ্রাম" },
+    { "code": "BD-32", "name": "Lalmonirhat", "bangla": "লালমনিরহাট" },
+    { "code": "BD-46", "name": "Nilphamari", "bangla": "নীলফামারী" },
+    { "code": "BD-52", "name": "Panchagarh", "bangla": "পঞ্চগড়" },
+    { "code": "BD-55", "name": "Rangpur", "bangla": "রংপুর" },
+    { "code": "BD-64", "name": "Thakurgaon", "bangla": "ঠাকুরগাঁও" }
+  ] },
+  { "name": "Sylhet", "bangla": "সিলেট", "districts": [
+    { "code": "BD-20", "name": "Habiganj", "bangla": "হবিগঞ্জ" },
+    { "code": "BD-38", "name": "Moulvibazar", "bangla": "মৌলভীবাজার" },
+    { "code": "BD-61", "name": "Sunamganj", "bangla": "সুনামগঞ্জ" },
+    { "code": "BD-60", "name": "Sylhet", "bangla": "সিলেট" }
+  ] }
+]

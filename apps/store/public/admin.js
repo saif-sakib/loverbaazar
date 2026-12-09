@@ -793,19 +793,19 @@
       <small class="tile-sub" data-overview-visitor-status data-updated-at="${esc(d.todayVisitorsUpdatedAt)}" aria-live="polite">${esc(d.todayVisitorsUpdatedAt || d.visitorTrackingConfigured ? visitorUpdatedText(d.todayVisitorsUpdatedAt) : "Visitor tracking setup")}</small>
     </a>`;
     view().innerHTML = `<div class="tiles">
-      ${tile("Sales today", money(d.todaySales), "#orders/all", "primary")}${visitorTile}${tile("Waiting for confirmation", d.pending, "#orders/pending", d.pending > 0 ? "warn" : "")}${tile("Ready to ship", d.toShip, "#orders/confirmed", d.toShip > 0 ? "warn" : "")}${tile("New messages", d.unread, "#messages", d.unread > 0 ? "warn" : "")}${tile("Pending reviews", d.reviews, "#reviews", d.reviews > 0 ? "warn" : "")}${tile("Sales, last 30 days", money(d.monthSales), "#orders/all")}
+      ${tile("Delivered sales today", money(d.todaySales), "#orders/delivered", "primary")}${tile("Orders placed today", d.todayOrders || 0, "#orders/all")}${visitorTile}${tile("Waiting for confirmation", d.pending, "#orders/pending", d.pending > 0 ? "warn" : "")}${tile("Ready to ship", d.toShip, "#orders/confirmed", d.toShip > 0 ? "warn" : "")}${tile("New messages", d.unread, "#messages", d.unread > 0 ? "warn" : "")}${tile("Pending reviews", d.reviews, "#reviews", d.reviews > 0 ? "warn" : "")}${tile("Delivered sales, last 30 days", money(d.monthSales), "#orders/delivered")}
     </div>
     <h3 class="jobhead">Quick actions</h3>
     <div class="jobs">${JOBS.slice(0, 6)
       .map(([label, href]) => `<a href="${href}">${esc(label)}</a>`)
       .join("")}</div>
-    <div class="panel"><h3>Daily sales, last 14 days</h3>${
+    <div class="panel"><h3>Daily delivered sales, last 14 days</h3>${
       hasSeries
-        ? renderBarChart(d.series.map(x => ({ label: shortDay(x.day), value: x.sales })), "Daily sales", money, true)
-        : `<p class="empty-state">No sales recorded in the last 14 days.</p>`
+        ? renderBarChart(d.series.map(x => ({ label: shortDay(x.day), value: x.sales })), "Daily delivered sales", money, true)
+        : `<p class="empty-state">No delivered sales in the last 14 days.</p>`
     }</div>
     <div class="split">
-      <div class="panel"><h3>Best sellers, last 30 days</h3>${d.top.length ? `<table class="tbl">${d.top.map((t) => `<tr><td>${esc(t.name)}</td><td>${t.qty} sold</td><td>${money(t.sales)}</td></tr>`).join("")}</table>` : `<p class="empty-state">No product sales yet.</p>`}</div>
+      <div class="panel"><h3>Best sellers, last 30 days</h3>${d.top.length ? `<table class="tbl"><thead><tr><th scope="col">Product</th><th scope="col">Units delivered</th><th scope="col">Item value before discounts</th></tr></thead><tbody>${d.top.map((t) => `<tr><td>${esc(t.name)}</td><td>${t.qty}</td><td>${money(t.sales)}</td></tr>`).join("")}</tbody></table>` : `<p class="empty-state">No product sales yet.</p>`}</div>
       <div class="panel"><h3>Low stock (≤ ${lowStock} left)</h3>${d.low.length ? `<table class="tbl">${d.low.map((p) => `<tr><td><a class="link" href="#product/${p.id}">${esc(p.name)}</a></td><td><b>${p.stock}</b> left</td></tr>`).join("")}</table>` : `<p class="empty-state">All products are well stocked.</p>`}</div>
     </div>`;
     void refreshOverviewVisitors($("[data-overview-visitor-refresh]"));
@@ -841,8 +841,8 @@
       </div>
     </div>`;
   }
-  const convText = (orders, visitors, hasVisitors) =>
-    hasVisitors && visitors > 0 ? `${((orders / visitors) * 100).toFixed(1)}%` : "—";
+  const ordersPer100Visits = (orders, visitors, hasVisitors) =>
+    hasVisitors && visitors > 0 ? ((orders / visitors) * 100).toFixed(1) : "—";
   const pctDelta = (cur, prev) => (prev > 0 ? Math.round(((cur - prev) / prev) * 1000) / 10 : null);
   const deltaPill = (pct, suffix = "") => {
     if (pct === null || pct === undefined || Number.isNaN(pct)) return "—";
@@ -931,10 +931,9 @@
       list.push({ html: `<strong>Your shoppers:</strong> ${audienceParts.join(", and ")}.` });
     }
 
-    if ((l7.orders || 0) > 0) {
-      const aov = money(Math.round((l7.sales || 0) / l7.orders));
-      const ratePart = l7.visitors > 0 ? `, with <strong>${((l7.orders / l7.visitors) * 100).toFixed(1)}%</strong> of visitors ordering online` : "";
-      list.push({ html: `<strong>Order value:</strong> Average order is <strong>${aov}</strong> over the last 7 days${ratePart}.` });
+    if (l7.delivered > 0) {
+      const aov = money(Math.round(l7.sales / l7.delivered));
+      list.push({ html: `<strong>Order value:</strong> Delivered orders averaged <strong>${aov}</strong> over the last 7 days.` });
     } else if ((l7.visitors || 0) >= 20 && (l7.orders || 0) === 0) {
       list.push({
         html: `<strong>Online checkout check:</strong> <strong>${fmtNum(l7.visitors)} people</strong> visited in the last 7 days with 0 online orders — check WhatsApp/phone orders and verify delivery fees and pricing on your most-viewed items.`,
@@ -984,16 +983,15 @@
       ? `${fmtNum(l7.pageviews)} views · ~${fmtNum(pace7)}/day` + (l7Delta !== null ? ` · ${l7Delta >= 0 ? "Up" : "Down"} ${Math.abs(l7Delta).toFixed(0)}% vs prev week` : "")
       : "No visitor history yet";
 
-    const aov7 = l7.orders > 0 ? `Avg ${money(Math.round(l7.sales / l7.orders))}/order` : "Online orders (excl. cancelled)";
-    const buyRate7 = l7.visitors > 0 && l7.orders > 0 ? ` · ${((l7.orders / l7.visitors) * 100).toFixed(1)}% ordered` : "";
-    const sales7Sub = `${fmtNum(l7.orders)} orders · ${aov7}${buyRate7}`;
+    const sales7Sub = `${fmtNum(l7.delivered)} delivered${l7.delivered > 0 ? ` · ${money(Math.round(l7.sales / l7.delivered))} avg.` : ""}`;
 
+    const curMonthOrders = `${fmtNum(curMonth.orders)} placed · ${money(curMonth.sales)} delivered sales`;
     const curMonthSub = curMonth.daysRecorded > 0
-      ? `${curMonth.avgPerDay ?? "—"} visitors/day · ${fmtNum(curMonth.orders)} orders (${money(curMonth.sales)})` +
+      ? `${curMonth.avgPerDay ?? "—"} visitors/day · ${curMonthOrders}` +
         (curMonth.changePct !== null && curMonth.changePct !== undefined
           ? ` · ${curMonth.changePct >= 0 ? "Up" : "Down"} ${Math.abs(curMonth.changePct).toFixed(0)}% vs last month`
           : "")
-      : `${fmtNum(curMonth.orders)} orders (${money(curMonth.sales)}) this month`;
+      : curMonthOrders;
 
     const statTile = (label, value, sub, primary = false) =>
       `<div class="tile${primary ? " primary" : ""}"><b>${esc(value)}</b><span>${esc(label)}</span><small class="tile-sub">${esc(sub)}</small></div>`;
@@ -1008,7 +1006,7 @@
       if (restVisits > 0) shownCountries.push({ label: `Other countries (${rawCountries.length - 5})`, visits: restVisits, pageviews: restViews });
     }
 
-    const activeMonths = months.filter((m, idx) => m.daysRecorded > 0 || m.orders > 0 || idx >= months.length - 3);
+    const activeMonths = months.filter((m, idx) => m.daysRecorded > 0 || m.orders > 0 || m.delivered > 0 || idx >= months.length - 3);
     const visibleMonths = showAllAnalyticsMonths ? months : activeMonths;
     const hasHiddenMonths = months.length > activeMonths.length;
     const loadingBreakdowns = refreshing ? "Checking Cloudflare for traffic details…" : "";
@@ -1034,7 +1032,8 @@
       <div class="tiles analytics-tiles">
         ${statTile("Visitors today", today.hasVisitors ? fmtNum(today.visitors) : "—", todaySub, true)}
         ${statTile("Visitors, last 7 days", l7.daysRecorded > 0 ? fmtNum(l7.visitors) : "—", l7Sub)}
-        ${statTile("Sales, last 7 days", money(l7.sales), sales7Sub)}
+        ${statTile("Orders placed, last 7 days", fmtNum(l7.orders), "All order statuses")}
+        ${statTile("Delivered sales, last 7 days", money(l7.sales), sales7Sub)}
         ${statTile(`This month (${curMonth.label || ""})`, curMonth.daysRecorded > 0 ? fmtNum(curMonth.visitors) : "—", curMonthSub)}
       </div>
       <div class="panel analytics-panel">
@@ -1042,14 +1041,15 @@
         ${days.some(day => day.hasVisitors)
           ? renderBarChart(days.map(day => ({ label: `${shortWeekday(day.day)} ${day.day.slice(8)}`, value: day.hasVisitors ? day.visitors : null })), "Daily visitors")
           : `<p class="empty-state">No visitor counts recorded in the last 7 days yet.</p>`}
-        <div class="scroll"><table class="tbl"><thead><tr><th scope="col">Date</th><th scope="col">Visitors</th><th scope="col">Page views</th><th scope="col">Orders</th><th scope="col">Sales</th><th scope="col">Buyer rate</th></tr></thead><tbody>
+        <div class="scroll"><table class="tbl"><thead><tr><th scope="col">Date</th><th scope="col">Visitors</th><th scope="col">Page views</th><th scope="col">Orders placed</th><th scope="col">Orders delivered</th><th scope="col">Delivered sales</th><th scope="col">Orders per 100 visits</th></tr></thead><tbody>
           ${[...days].reverse().map((x) => `<tr>
             <td>${esc(shortDay(x.day))}${x.day === today.day ? ' <span class="tag">Today</span>' : ""}</td>
             <td>${x.hasVisitors ? fmtNum(x.visitors) + (x.sampleRate > 1 ? " <small>(est.)</small>" : "") : "—"}</td>
             <td>${x.hasVisitors ? fmtNum(x.pageviews) : "—"}</td>
             <td>${fmtNum(x.orders)}</td>
+            <td>${fmtNum(x.delivered)}</td>
             <td>${money(x.sales)}</td>
-            <td>${convText(x.orders, x.visitors, x.hasVisitors)}</td>
+            <td>${ordersPer100Visits(x.orders, x.visitors, x.hasVisitors)}</td>
           </tr>`).join("")}
         </tbody></table></div>
       </div>
@@ -1061,15 +1061,16 @@
         ${visibleMonths.some(month => month.daysRecorded > 0)
           ? renderBarChart(visibleMonths.map(month => ({ label: month.label, value: month.daysRecorded > 0 ? month.visitors : null })), "Monthly visitors", fmtNum, true)
           : `<p class="empty-state">Monthly visitor chart will fill automatically as daily logs build up.</p>`}
-        <div class="scroll"><table class="tbl"><thead><tr><th scope="col">Month</th><th scope="col">Visitors</th><th scope="col">vs last month</th><th scope="col">Avg / day</th><th scope="col">Orders</th><th scope="col">Sales</th><th scope="col">Avg order</th><th scope="col">Days tracked</th></tr></thead><tbody>
+        <div class="scroll"><table class="tbl"><thead><tr><th scope="col">Month</th><th scope="col">Visitors</th><th scope="col">vs last month</th><th scope="col">Avg / day</th><th scope="col">Orders placed</th><th scope="col">Orders delivered</th><th scope="col">Delivered sales</th><th scope="col">Avg. delivered order</th><th scope="col">Days tracked</th></tr></thead><tbody>
           ${[...visibleMonths].reverse().map((m) => `<tr>
             <td>${esc(m.label)}${m.current ? ' <span class="tag">This month</span>' : ""}</td>
             <td>${m.daysRecorded > 0 ? fmtNum(m.visitors) : "—"}</td>
             <td>${deltaPill(m.changePct)}</td>
             <td>${m.avgPerDay !== null && m.avgPerDay !== undefined ? fmtNum(m.avgPerDay) : "—"}</td>
             <td>${fmtNum(m.orders)}</td>
+            <td>${fmtNum(m.delivered)}</td>
             <td>${money(m.sales)}</td>
-            <td>${m.orders > 0 ? money(Math.round(m.sales / m.orders)) : "—"}</td>
+            <td>${m.delivered > 0 ? money(Math.round(m.sales / m.delivered)) : "—"}</td>
             <td><small>${m.daysRecorded} of ${m.daysInPeriod} days${m.sampledDays > 0 ? ` · ${m.sampledDays} est.` : ""}</small></td>
           </tr>`).join("")}
         </tbody></table></div>
@@ -1115,9 +1116,9 @@
           : `<p class="empty-state">${loadingBreakdowns || (data.configured ? "No page visits recorded in the last 7 days yet." : "Available after connecting visitor tracking.")}</p>`}
       </div>
       <details class="optional-fields">
-        <summary>How to understand these numbers &amp; Google Search keywords<small>Simple guide to visitors, buyer rate, and seeing what people searched on Google</small></summary>
+        <summary>How these numbers are counted &amp; Google Search keywords</summary>
         <p class="fhelp">Cloudflare reports visits and page views from tracked storefront pages. A visit can include multiple page views. The totals may miss visits when a browser blocks tracking.</p>
-        <p class="fhelp">Orders and sales come from the shop database. The totals exclude cancelled and returned orders. The daily archive supplies the monthly charts.</p>
+        <p class="fhelp">Orders placed include every checkout that created an order. Sales use the order total, including delivery fees and applying discounts, on the day the order was marked Delivered. Marking an order Returned removes it from delivered sales.</p>
         <p class="fhelp"><strong>Want to see which Google keywords bring customers?</strong> Open Google Search Console and check <em>Performance → Search results</em>.</p>
         <p><a class="btn ghost small" href="https://search.google.com/search-console" target="_blank" rel="noopener">Open Google Search Console ↗</a></p>
       </details>`;
@@ -1282,7 +1283,7 @@
     const pages = Math.ceil(res.total / res.size);
     const closed = (status) => status === "cancelled" || status === "returned";
     const emailUpdates = new Map([["shipped", "shipping"], ["cancelled", "cancellation"], ["returned", "return"]]);
-    $("#olist").innerHTML = `<div class="summary-bar"><span><b>${res.total}</b> orders · <b>${money(res.sales)}</b> sales, excluding cancelled and returned</span></div>
+    $("#olist").innerHTML = `<div class="summary-bar"><span><b>${res.total}</b> matching orders · <b>${money(res.sales)}</b> delivered sales</span></div>
     <div class="scroll"><table class="tbl"><thead><tr><th scope="col">Order</th><th scope="col">Customer</th><th scope="col">Total</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead><tbody>
     ${l.map((o) => `<tr data-order-row>
       <td data-l="Order"><b>${esc(o.number)}</b><br><small>${esc(when(o.created_at))}</small></td>
@@ -2054,7 +2055,7 @@
     const draw = run(async () => {
       const l = await api("/customers?q=" + encodeURIComponent($("#cq").value));
       $("#clist").innerHTML =
-        `<div class="scroll"><table class="tbl"><tr><th>Customer</th><th>Phone</th><th>Orders</th><th>Cancelled or returned</th><th>Spent</th><th>Last order</th></tr>
+        `<div class="scroll"><table class="tbl"><tr><th>Customer</th><th>Phone</th><th>Orders</th><th>Cancelled or returned</th><th>Delivered total</th><th>Last order</th></tr>
         ${l.map((c) => `<tr><td>${esc(c.name)}</td><td><a class="link" href="tel:${esc(c.phone)}">${esc(c.phone)}</a></td><td><a class="link" href="#orders" data-phone="${esc(c.phone)}">${c.orders}</a></td><td>${c.cancelled}</td><td>${money(c.spent)}</td><td>${esc(when(c.last))}</td></tr>`).join("") || `<tr><td colspan="6" class="empty-cell">No customers match yet.</td></tr>`}</table></div>`;
       $$("[data-phone]", $("#clist")).forEach((a) => {
         a.onclick = () => {

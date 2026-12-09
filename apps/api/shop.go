@@ -30,6 +30,19 @@ const maxQty = 20
 // outStatuses are the order statuses that have given their stock back.
 const outStatuses = `('cancelled','returned')`
 
+// Keep placements on the day the order was created and sales on the day it was delivered.
+const dailyOrderActivitySQL = `
+	SELECT (at AT TIME ZONE 'Asia/Dhaka')::date AS day,
+	       count(*) FILTER (WHERE NOT delivered) AS orders,
+	       count(*) FILTER (WHERE delivered) AS delivered, sum(sale) AS sales
+	FROM (
+		SELECT created_at AS at, false AS delivered, 0::bigint AS sale
+		FROM orders WHERE created_at >= $1 AND created_at < $2
+		UNION ALL
+		SELECT delivered_at, true, total
+		FROM orders WHERE status = 'delivered' AND delivered_at >= $1 AND delivered_at < $2
+	) activity GROUP BY day`
+
 // normPhone accepts how people really type numbers: Bangla digits, spaces, dashes and +88 or 88.
 func normPhone(p string) string {
 	var b strings.Builder
@@ -365,11 +378,14 @@ func checkout(w http.ResponseWriter, r *http.Request) {
 		Coupon, Key                                             string
 		Expected                                                int64
 		Turnstile                                               string `json:"turnstile"`
+		District                                                string `json:"district,omitempty"`
+		Locality                                                string `json:"locality,omitempty"`
 	}
 	if !read(w, r, &in) {
 		return
 	}
 	in.Phone, in.Name, in.Address = normPhone(in.Phone), clip(in.Name, 100), clip(in.Address, 500)
+	in.District, in.Locality = strings.ToUpper(strings.TrimSpace(in.District)), clip(in.Locality, 100)
 	in.Email = strings.ToLower(clip(strings.TrimSpace(in.Email), 100))
 	in.TxnID, in.Note, in.Coupon, in.Key = clip(in.TxnID, 60), clip(in.Note, 500), strings.ToUpper(clip(in.Coupon, 40)), clip(in.Key, 64)
 	switch {
@@ -405,6 +421,27 @@ func checkout(w http.ResponseWriter, r *http.Request) {
 			ok(w, map[string]any{"number": number, "total": total})
 			return
 		}
+	}
+	district, knownDistrict := deliveryDistricts[in.District]
+	// The API is released before the Worker. Only the authenticated previous Worker
+	// may still send the old form during that gap or a storefront rollback.
+	legacyAddress := in.District == "" && in.Locality == "" && os.Getenv("ORIGIN_SECRET") != "" &&
+		r.Header.Get("X-Shop-Host") != "" && r.Header.Get("X-Checkout-Address-Version") == ""
+	address := in.Address
+	if !legacyAddress {
+		if !knownDistrict {
+			fail(w, 400, "please choose your delivery district. If the district field is missing, reopen checkout from your cart")
+			return
+		}
+		if in.Locality == "" {
+			fail(w, 400, "please enter your upazila, thana or city area")
+			return
+		}
+		if in.Area == "jashore" && in.District != "BD-22" {
+			fail(w, 400, "please choose a delivery area outside Jashore for this district")
+			return
+		}
+		address = strings.Join([]string{address, in.Locality, district.name + " District", district.division + " Division"}, ", ")
 	}
 	live, site, err := loadSettings(ctx)
 	if err != nil {
@@ -469,9 +506,11 @@ func checkout(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		var oid int64
-		err := tx.QueryRow(ctx, `INSERT INTO orders(number,user_id,name,phone,email,address,area,payment,txn_id,note,subtotal,shipping,total,idem,request_hash)
-			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,0,0,0,$11,$12) ON CONFLICT(idem) DO NOTHING RETURNING id`,
-			number, uid, in.Name, in.Phone, in.Email, in.Address, zone.Label, pay.Label, in.TxnID, in.Note, idem, orderFingerprint(in)).Scan(&oid)
+		err := tx.QueryRow(ctx, `INSERT INTO orders(number,user_id,name,phone,email,address,area,payment,txn_id,note,subtotal,shipping,total,idem,request_hash,
+			address_line,locality,district_code,district,division)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,0,0,0,$11,$12,$13,$14,$15,$16,$17) ON CONFLICT(idem) DO NOTHING RETURNING id`,
+			number, uid, in.Name, in.Phone, in.Email, address, zone.Label, pay.Label, in.TxnID, in.Note, idem, orderFingerprint(in),
+			in.Address, in.Locality, in.District, district.name, district.division).Scan(&oid)
 		if errors.Is(err, pgx.ErrNoRows) { // the same order arrived twice at once
 			repeat = true
 			var fingerprint string
@@ -706,8 +745,9 @@ func sendMail(to []string, subject, text string) {
 	}
 }
 
-// orderFields is what a customer may see. adminOrderFields adds the shop's private notes.
+// orderFields is what a customer may see. Admin queries also add the shop's private notes.
 const orderFields = `jsonb_build_object('number',o.number,'name',o.name,'phone',o.phone,'address',o.address,'area',o.area,'payment',o.payment,'txn_id',o.txn_id,'note',o.note,
+ 'address_line',o.address_line,'locality',o.locality,'district_code',o.district_code,'district',o.district,'division',o.division,
  'subtotal',o.subtotal,'discount',o.discount,'coupon',o.coupon,'shipping',o.shipping,'total',o.total,'status',o.status,'courier',o.courier,'tracking',o.tracking,'created_at',o.created_at,
  'items',(SELECT jsonb_agg(jsonb_build_object('id',i.product_id,'name',i.name,'price',i.price,'qty',i.qty)) FROM order_items i WHERE i.order_id=o.id),
  'events',(SELECT jsonb_agg(jsonb_build_object('status',e.status,'at',e.at) ORDER BY e.at) FROM order_events e WHERE e.order_id=o.id))`

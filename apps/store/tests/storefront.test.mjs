@@ -141,6 +141,46 @@ test('checkout labels the subtotal until the buyer chooses a delivery area', () 
   assert.equal(await total.locator('span').first().textContent(), 'Total');
 }, { cart: { 1: 1 }, live: { delivery: [{ id: 'local', label: 'Local', fee: 0 }, { id: 'outside', label: 'Outside', fee: 200 }] } }));
 
+test('guest checkout requires a district and locality and uses the applicable delivery area', () => shop(async (page, context) => {
+  let request;
+  await context.route('**/api/checkout', route => {
+    request = route.request().postDataJSON();
+    return route.fulfill({ status: 400, json: { error: 'Test response' } });
+  });
+  await ready(page, '/checkout/');
+  const district = page.locator('[name="district"]');
+  const locality = page.locator('[name="locality"]');
+  const area = page.locator('[name="area"]');
+  const place = page.getByRole('button', { name: 'Place order' });
+  assert.equal(await district.locator('optgroup').count(), 8);
+  assert.equal(await district.locator('optgroup option').count(), 64);
+  await area.selectOption('jashore');
+  await page.locator('[name="name"]').fill('Test buyer');
+  await page.locator('[name="phone"]').fill('01710000000');
+  await page.locator('[name="address"]').fill('বাড়ি ১২, উদাহরণ রোড');
+  await place.click();
+  assert.equal(request, undefined);
+  assert.equal(await district.evaluate(el => el === document.activeElement && el.validity.valueMissing), true);
+
+  await district.selectOption('BD-13');
+  await page.waitForFunction(() => document.querySelector('[name="area"]').value === 'outside');
+  assert.match(await district.locator(':checked').textContent(), /Dhaka.*ঢাকা/);
+  assert.equal(await area.locator('[value="jashore"]').count(), 0);
+  assert.equal(await page.locator('[data-checkout-total]').textContent(), 'Delivery ৳200 · Total ৳1,200');
+  await place.click();
+  assert.equal(request, undefined);
+  assert.equal(await locality.evaluate(el => el === document.activeElement && el.validity.valueMissing), true);
+  await locality.fill('মিরপুর');
+  await place.click();
+  await page.waitForFunction(() => document.querySelector('[data-err]').textContent === 'Test response');
+  assert.equal(request.district, 'BD-13');
+  assert.equal(request.locality, 'মিরপুর');
+  assert.equal(request.area, 'outside');
+  assert.equal(request.expected, 1200);
+}, { cart: { 1: 1 }, live: { delivery: [
+  { id: 'jashore', label: 'Inside Jashore', fee: 0 }, { id: 'outside', label: 'Outside Jashore', fee: 200 },
+] }, hasTouch: true }));
+
 test('a product delivery label leaves cart and checkout unchanged', () => shop(async (page, context) => {
   // A previously published search index may still include the label.
   const labeledIndex = products.map(product => product.id === 2 ? { ...product, jashoreOnly: true } : product);
@@ -173,6 +213,7 @@ test('a stale snapshot keeps mobile payment details hidden while cash on deliver
   await ready(page, '/checkout/');
   assert.match(await page.locator('[data-pay]').textContent(), /Pay when your order is delivered/);
   assert.equal(await page.getByRole('button', { name: 'Place order' }).isEnabled(), true);
+  await page.locator('[name="district"]').selectOption('BD-22');
   await page.locator('[name="payment"]').selectOption('mobile');
   await page.waitForFunction(() => document.querySelector('[data-pay]').textContent.includes('unavailable'));
   assert.equal(await page.locator('[data-txn]').isVisible(), false);
@@ -189,10 +230,7 @@ test('manual payments require a transaction reference; duplicate submits send on
   let finish;
   const pending = new Promise(resolve => { finish = resolve; });
   await context.route('**/api/checkout', async r => { requests++; await pending; await r.fulfill({ status: 400, json: { error: 'Please check the order' } }); });
-  await ready(page, '/checkout/');
-  await page.locator('[name="name"]').fill('Test buyer');
-  await page.locator('[name="phone"]').fill('01710000000');
-  await page.locator('[name="address"]').fill('Test address, Bangladesh');
+  await fillCheckout(page);
   await page.locator('[name="payment"]').selectOption('mobile');
   await page.waitForFunction(() => document.querySelector('[name="txnid"]').required);
   assert.equal(await page.locator('[name="txnid"]').evaluate(e => e.checkValidity()), false);
@@ -406,10 +444,7 @@ test('admin sections fit 320, 375 and 414px screens', () => shop(async page => {
 
 test('a changed server total is visible before retrying checkout', () => shop(async (page, context) => {
   await context.route('**/api/checkout', r => r.fulfill({ status: 409, json: { error: 'the total changed to ৳1300. Please check your order and try again' } }));
-  await ready(page, '/checkout/');
-  await page.locator('[name="name"]').fill('Test buyer');
-  await page.locator('[name="phone"]').fill('01710000000');
-  await page.locator('[name="address"]').fill('Test address, Bangladesh');
+  await fillCheckout(page);
   await page.locator('button[type="submit"]').click();
   await page.waitForFunction(() => document.querySelector('[data-sum] .total').textContent.includes('1,300'));
   assert.match(await page.locator('[data-err]').textContent(), /1300/);
@@ -760,9 +795,11 @@ test('removed cart products and changed prices are explained', () => shop(async 
 
 async function fillCheckout(page) {
   await ready(page, '/checkout/');
+  await page.locator('[name="district"]').selectOption('BD-22');
   await page.locator('[name="name"]').fill('Test buyer');
   await page.locator('[name="phone"]').fill('+৮৮০ ১৭১০-০০০০০০');
-  await page.locator('[name="address"]').fill('Test address, Bangladesh');
+  await page.locator('[name="locality"]').fill('Jashore Sadar');
+  await page.locator('[name="address"]').fill('Test house and road');
 }
 
 test('uncertain checkout retries keep one request key and unchanged details with blocked session storage', () => shop(async (page, context) => {
@@ -790,7 +827,8 @@ test('deterministic checkout errors preserve input and changed delivery details 
   await page.waitForFunction(() => document.querySelector('[data-err]').textContent === 'Please correct the address');
   assert.equal(await page.locator('[name="name"]').inputValue(), 'Test buyer');
   assert.equal(await page.locator('[name="address"]').isDisabled(), false);
-  await page.locator('[name="address"]').fill('Different test address, Bangladesh');
+  await page.locator('[name="district"]').selectOption('BD-13');
+  await page.locator('[name="locality"]').fill('Mirpur');
   await page.locator('button[type="submit"]').click();
   await page.waitForFunction(() => document.querySelector('[data-err]').textContent === 'Please correct the address');
   assert.equal(sent.length, 2);
@@ -856,10 +894,7 @@ test('tracking rejects a wrong phone without exposing an order and tolerates mal
 test('the checkout receipt keeps the order number visible when tracking is temporarily unavailable', () => shop(async (page, context) => {
   await context.route('**/api/checkout', r => r.fulfill({ json: { number: 'LB-RECEIPT', total: 1060 } }));
   await context.route('**/api/track?*', r => r.fulfill({ status: 503, json: { error: 'Tracking is unavailable' } }));
-  await ready(page, '/checkout/');
-  await page.locator('[name="name"]').fill('Test buyer');
-  await page.locator('[name="phone"]').fill('01710000000');
-  await page.locator('[name="address"]').fill('Test address, Bangladesh');
+  await fillCheckout(page);
   await page.getByRole('button', { name: 'Place order' }).click();
   await page.waitForURL('**/track/?order=LB-RECEIPT&new=1');
   await page.waitForFunction(() => document.querySelector('[data-err]').textContent.includes('unavailable'));
@@ -881,10 +916,7 @@ test('account loading failures have a retry and expired sessions offer optional 
 }));
 
 test('phone checkout has unobstructed controls and reopens invalid optional details', () => shop(async page => {
-  await ready(page, '/checkout/');
-  await page.locator('[name="name"]').fill('Test buyer');
-  await page.locator('[name="phone"]').fill('01710000000');
-  await page.locator('[name="address"]').fill('Test address, Bangladesh');
+  await fillCheckout(page);
   assert.equal(await page.locator('.mobile-nav').isVisible(), false);
   const submit = page.getByRole('button', { name: 'Place order' });
   const box = await submit.boundingBox();
@@ -1067,7 +1099,8 @@ test('admin analytics renders business insights, enriched products, countries, e
     visitors: 10 + i * 5,
     pageviews: 25 + i * 10,
     orders: i === 6 ? 2 : 1,
-    sales: i === 6 ? 2500 : 1000,
+    delivered: i === 6 ? 1 : 0,
+    sales: i === 6 ? 2500 : 0,
     hasVisitors: true,
     sampleRate: 1,
     finalized: i < 6,
@@ -1085,6 +1118,7 @@ test('admin analytics renders business insights, enriched products, countries, e
       visitors: current ? 420 : prev ? 350 : 0,
       pageviews: current ? 1100 : prev ? 900 : 0,
       orders: current ? 12 : prev ? 10 : 0,
+      delivered: current ? 8 : prev ? 5 : 0,
       sales: current ? 24000 : prev ? 19000 : 0,
       daysRecorded: current ? 21 : prev ? 31 : 0,
       daysInPeriod: current ? 21 : 31,
@@ -1105,7 +1139,7 @@ test('admin analytics renders business insights, enriched products, countries, e
     lowStock: 5,
     today: days[6],
     yesterday: days[5],
-    last7Days: { visitors: 175, pageviews: 385, orders: 8, sales: 8500, daysRecorded: 7, prevVisitors: 140, prevPageviews: 300, prevOrders: 6, prevSales: 6000, prevDaysRecorded: 7, days },
+    last7Days: { visitors: 175, pageviews: 385, orders: 8, delivered: 1, sales: 2500, daysRecorded: 7, prevVisitors: 140, prevPageviews: 300, prevOrders: 6, prevSales: 6000, prevDaysRecorded: 7, days },
     months,
     breakdowns: {
       windowDays: 7,
@@ -1138,6 +1172,10 @@ test('admin analytics renders business insights, enriched products, countries, e
   assert.match(viewText, /Stock opportunity: Kiam Rice Cooker 1\.8L/);
   assert.match(viewText, /Bangladesh/);
   assert.match(viewText, /Sold out/);
+  assert.match(viewText, /Orders placed, last 7 days/);
+  assert.match(viewText, /Delivered orders averaged\s+৳2,500/);
+  const todayCells = await page.getByRole('row').filter({ hasText: 'Today' }).getByRole('cell').allTextContents();
+  assert.deepEqual(todayCells.slice(3), ['2', '1', '৳2,500', '5.0']);
   assert.doesNotMatch(viewText, /Dec 2025/);
   assert.equal(await page.locator('#view img').count(), 0);
   assert.equal(await page.locator('#view script').count(), 0);

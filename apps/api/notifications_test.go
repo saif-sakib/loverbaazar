@@ -23,7 +23,7 @@ func TestOrderMailDurabilityAndRecovery(t *testing.T) {
 	t.Setenv("ADMIN_EMAIL", "owner@example.invalid")
 	t.Setenv("CUSTOMER_ORDER_EMAIL", "true")
 	logs := answer(t, 200, `{"success":true,"hostname":"shop.test"}`)
-	order := `{"items":[{"id":1,"qty":1}],"name":"Buyer fixture","phone":"01711111111","address":"Private fixture address","area":"jashore","payment":"cod","email":"buyer@example.invalid","key":"fixture-email"}`
+	order := `{"items":[{"id":1,"qty":1}],"name":"Buyer fixture","phone":"01711111111","address":"Private fixture address","district":"BD-22","locality":"Jashore Sadar","area":"jashore","payment":"cod","email":"buyer@example.invalid","key":"fixture-email"}`
 	handler := router()
 	for range 2 {
 		r := httptest.NewRequest("POST", "https://shop.test/api/checkout", strings.NewReader(order))

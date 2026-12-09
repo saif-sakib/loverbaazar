@@ -91,7 +91,7 @@ func TestCheckoutInputs(t *testing.T) {
 	reset(t)
 	clearLimits()
 	good := func(change M) M {
-		m := M{"items": []M{{"id": 1, "qty": 1}}, "name": "Rahim", "phone": "01711111111", "address": "12 Road, Jashore", "area": "jashore", "payment": "cod"}
+		m := order(M{"phone": "01711111111", "locality": "যশোর সদর"}, M{"id": 1, "qty": 1})
 		for k, v := range change {
 			m[k] = v
 		}
@@ -101,19 +101,23 @@ func TestCheckoutInputs(t *testing.T) {
 		change M
 		want   int
 	}{
-		"empty cart":      {M{"items": []M{}}, 400},
-		"no name":         {M{"name": " "}, 400},
-		"short address":   {M{"address": "abc"}, 400},
-		"bad phone":       {M{"phone": "12345"}, 400},
-		"zero quantity":   {M{"items": []M{{"id": 1, "qty": 0}}}, 400},
-		"negative":        {M{"items": []M{{"id": 1, "qty": -2}}}, 400},
-		"too many":        {M{"items": []M{{"id": 1, "qty": 21}}}, 400},
-		"unknown product": {M{"items": []M{{"id": 99999, "qty": 1}}}, 409},
-		"more than stock": {M{"items": []M{{"id": 1, "qty": 20}, {"id": 2, "qty": 20}}, "phone": "01722222222"}, 200},
-		"unknown area":    {M{"area": "mars"}, 400},
-		"unknown payment": {M{"payment": "gold"}, 400},
-		"needs txn id":    {M{"payment": "bkash"}, 400},
-		"bad coupon":      {M{"coupon": "NOPE"}, 400},
+		"empty cart":       {M{"items": []M{}}, 400},
+		"no name":          {M{"name": " "}, 400},
+		"short address":    {M{"address": "abc"}, 400},
+		"missing district": {M{"district": ""}, 400},
+		"unknown district": {M{"district": "BD-99"}, 400},
+		"missing locality": {M{"locality": " "}, 400},
+		"wrong area":       {M{"district": "BD-13"}, 400},
+		"bad phone":        {M{"phone": "12345"}, 400},
+		"zero quantity":    {M{"items": []M{{"id": 1, "qty": 0}}}, 400},
+		"negative":         {M{"items": []M{{"id": 1, "qty": -2}}}, 400},
+		"too many":         {M{"items": []M{{"id": 1, "qty": 21}}}, 400},
+		"unknown product":  {M{"items": []M{{"id": 99999, "qty": 1}}}, 409},
+		"more than stock":  {M{"items": []M{{"id": 1, "qty": 20}, {"id": 2, "qty": 20}}, "phone": "01722222222"}, 200},
+		"unknown area":     {M{"area": "mars"}, 400},
+		"unknown payment":  {M{"payment": "gold"}, 400},
+		"needs txn id":     {M{"payment": "bkash"}, 400},
+		"bad coupon":       {M{"coupon": "NOPE"}, 400},
 	} {
 		expect(t, name, "POST", "/api/checkout", good(c.change), false, c.want)
 	}
@@ -122,7 +126,8 @@ func TestCheckoutInputs(t *testing.T) {
 	out := expect(t, "valid", "POST", "/api/checkout", good(nil), false, 200, `"number"`, `"total":1060`)
 	var r struct{ Number string }
 	json.Unmarshal([]byte(out), &r)
-	tr := expect(t, "track", "GET", "/api/track?order="+strings.ToLower(r.Number)+"&phone=%2B8801711111111", nil, false, 200, r.Number, "Product 1", `"status":"pending"`)
+	tr := expect(t, "track", "GET", "/api/track?order="+strings.ToLower(r.Number)+"&phone=%2B8801711111111", nil, false, 200, r.Number, "Product 1", `"status":"pending"`,
+		`"district":"Jashore"`, `"division":"Khulna"`, `"locality":"যশোর সদর"`, `"address_line":"House 1, Main Road"`, "যশোর সদর, Jashore District, Khulna Division")
 	if strings.Contains(tr, "admin_note") {
 		t.Error("a customer can see the private note field")
 	}
@@ -409,7 +414,7 @@ func TestSettingsSaveAndValidate(t *testing.T) {
 func TestOrderAdminInputs(t *testing.T) {
 	reset(t)
 	clearLimits()
-	out := expect(t, "order", "POST", "/api/checkout", M{"items": []M{{"id": 1, "qty": 2}}, "name": "Karim, =CMD", "phone": "01744444444", "address": "12 Road, Jashore", "area": "outside", "payment": "cod"}, false, 200)
+	out := expect(t, "order", "POST", "/api/checkout", order(M{"name": "Karim, =CMD", "phone": "01744444444", "area": "outside"}, M{"id": 1, "qty": 2}), false, 200)
 	var r struct{ Number string }
 	json.Unmarshal([]byte(out), &r)
 	expect(t, "find", "GET", "/api/admin/orders?q=01744444444", nil, true, 200, r.Number, `"total":1`)
@@ -471,7 +476,7 @@ func TestDeleteProduct(t *testing.T) {
 	if out := expect(t, "gone from admin", "GET", "/api/admin/products", nil, true, 200); strings.Contains(out, "Product 2") {
 		t.Error("product not deleted")
 	}
-	expect(t, "order", "POST", "/api/checkout", M{"items": []M{{"id": 1, "qty": 1}}, "name": "A", "phone": "01755555555", "address": "12 Road, Jashore", "area": "jashore", "payment": "cod"}, false, 200)
+	expect(t, "order", "POST", "/api/checkout", order(M{"name": "A", "phone": "01755555555"}, M{"id": 1, "qty": 1}), false, 200)
 	expect(t, "sold before", "DELETE", "/api/admin/products/1", nil, true, 200, `"deleted":false`)
 	expect(t, "kept for old orders", "GET", "/api/admin/products", nil, true, 200, "Product 1", `"active":false`)
 	expect(t, "unknown", "DELETE", "/api/admin/products/123456", nil, true, 404)

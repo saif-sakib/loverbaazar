@@ -52,28 +52,30 @@ func adminDashboard(w http.ResponseWriter, r *http.Request) {
 		oops(w, err)
 		return
 	}
-	list, err := jsonRows(r.Context(), `WITH o AS (
-		SELECT *,(created_at AT TIME ZONE 'Asia/Dhaka')::date AS day, status NOT IN `+outStatuses+` AS counts FROM orders WHERE created_at>now()-interval '40 days'),
-		t AS (SELECT (now() AT TIME ZONE 'Asia/Dhaka')::date AS d)
+	today := analyticsDayStart(time.Now())
+	list, err := jsonRows(r.Context(), `WITH a AS (`+dailyOrderActivitySQL+`),
+		t AS (SELECT ($2::timestamptz AT TIME ZONE 'Asia/Dhaka')::date - 1 AS d)
 	SELECT jsonb_build_object(
-		'todayOrders',(SELECT count(*) FROM o,t WHERE day=d),
-		'todaySales',(SELECT coalesce(sum(total),0) FROM o,t WHERE day=d AND counts),
+		'todayOrders',(SELECT coalesce(sum(orders),0) FROM a,t WHERE day=d),
+		'todaySales',(SELECT coalesce(sum(sales),0) FROM a,t WHERE day=d),
 		'todayVisitors',(SELECT visitors FROM analytics_daily,t WHERE day=d),
 		'todayVisitorsUpdatedAt',(SELECT updated_at FROM analytics_daily,t WHERE day=d),
 		'todayVisitorsSampled',(SELECT sample_rate>1 FROM analytics_daily,t WHERE day=d),
-		'visitorTrackingConfigured',$2::boolean,
-		'monthOrders',(SELECT count(*) FROM o,t WHERE day>d-30),
-		'monthSales',(SELECT coalesce(sum(total),0) FROM o,t WHERE day>d-30 AND counts),
+		'visitorTrackingConfigured',$4::boolean,
+		'monthOrders',(SELECT coalesce(sum(orders),0) FROM a),
+		'monthSales',(SELECT coalesce(sum(sales),0) FROM a),
 		'pending',(SELECT count(*) FROM orders WHERE status='pending'),
 		'toShip',(SELECT count(*) FROM orders WHERE status='confirmed'),
 		'unread',(SELECT count(*) FROM messages WHERE NOT read),
 		'reviews',(SELECT count(*) FROM reviews WHERE NOT approved),
-		'series',(SELECT jsonb_agg(jsonb_build_object('day',g::date,'sales',coalesce(s.sales,0),'orders',coalesce(s.n,0)) ORDER BY g)
+		'series',(SELECT jsonb_agg(jsonb_build_object('day',g::date,'sales',coalesce(a.sales,0),'orders',coalesce(a.orders,0)) ORDER BY g)
 			FROM generate_series((SELECT d-13 FROM t)::timestamp,(SELECT d FROM t)::timestamp,interval '1 day') g
-			LEFT JOIN (SELECT day,sum(total) sales,count(*) n FROM o WHERE counts GROUP BY day) s ON s.day=g::date),
-		'top',(SELECT coalesce(jsonb_agg(x),'[]'::jsonb) FROM (SELECT i.name,sum(i.qty) qty,sum(i.qty*i.price) sales FROM order_items i JOIN o ON o.id=i.order_id, t
-			WHERE o.counts AND o.day>t.d-30 GROUP BY i.name ORDER BY 2 DESC LIMIT 5) x),
-		'low',(SELECT coalesce(jsonb_agg(x),'[]'::jsonb) FROM (SELECT id,data->>'name' AS name,stock FROM products WHERE active AND stock<=$1 ORDER BY stock,id LIMIT 20) x))`, live.LowStock, loadAnalyticsConfig(r).configured)
+			LEFT JOIN a ON a.day=g::date),
+		'top',(SELECT coalesce(jsonb_agg(x ORDER BY x.qty DESC,x.name),'[]'::jsonb) FROM (
+			SELECT i.name,sum(i.qty) qty,sum(i.qty*i.price) sales FROM order_items i JOIN orders o ON o.id=i.order_id
+			WHERE o.status='delivered' AND o.delivered_at >= $1 AND o.delivered_at < $2 GROUP BY i.name ORDER BY qty DESC,i.name LIMIT 5) x),
+		'low',(SELECT coalesce(jsonb_agg(x),'[]'::jsonb) FROM (SELECT id,data->>'name' AS name,stock FROM products WHERE active AND stock<=$3 ORDER BY stock,id LIMIT 20) x))`,
+		today.AddDate(0, 0, -29), today.AddDate(0, 0, 1), live.LowStock, loadAnalyticsConfig(r).configured)
 	if err != nil {
 		oops(w, err)
 		return
@@ -109,7 +111,7 @@ func adminOrders(w http.ResponseWriter, r *http.Request) {
 	where, args := orderFilter(r)
 	ctx := r.Context()
 	var total, sales int64
-	if err := db.QueryRow(ctx, `SELECT count(*),coalesce(sum(o.total) FILTER (WHERE o.status NOT IN `+outStatuses+`),0) FROM orders o WHERE `+where, args...).Scan(&total, &sales); err != nil {
+	if err := db.QueryRow(ctx, `SELECT count(*),coalesce(sum(o.total) FILTER (WHERE o.status='delivered'),0) FROM orders o WHERE `+where, args...).Scan(&total, &sales); err != nil {
 		oops(w, err)
 		return
 	}
@@ -135,7 +137,8 @@ func csvSafe(s string) string {
 func adminOrdersCSV(w http.ResponseWriter, r *http.Request) {
 	where, args := orderFilter(r)
 	rows, err := db.Query(r.Context(), `SELECT o.number,to_char(o.created_at AT TIME ZONE 'Asia/Dhaka','YYYY-MM-DD HH24:MI'),o.status,o.name,o.phone,o.address,o.area,o.payment,o.txn_id,
-		(SELECT string_agg(i.name||' x'||i.qty,'; ') FROM order_items i WHERE i.order_id=o.id),o.subtotal::text,o.discount::text,o.shipping::text,o.total::text,o.coupon,o.courier,o.tracking,o.note,o.admin_note
+		(SELECT string_agg(i.name||' x'||i.qty,'; ') FROM order_items i WHERE i.order_id=o.id),o.subtotal::text,o.discount::text,o.shipping::text,o.total::text,o.coupon,o.courier,o.tracking,o.note,o.admin_note,
+		o.locality,o.district,o.division
 		FROM orders o WHERE `+where+` ORDER BY o.created_at DESC LIMIT 5000`, args...)
 	if err != nil {
 		oops(w, err)
@@ -160,7 +163,7 @@ func adminOrdersCSV(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", `attachment; filename="orders.csv"`)
 	w.Write([]byte("\xEF\xBB\xBF")) // lets Excel show Bangla correctly
 	c := csv.NewWriter(w)
-	c.Write([]string{"Order", "Date", "Status", "Name", "Phone", "Address", "Area", "Payment", "Transaction ID", "Items", "Subtotal", "Discount", "Delivery", "Total", "Coupon", "Courier", "Tracking", "Customer note", "Admin note"})
+	c.Write([]string{"Order", "Date", "Status", "Name", "Phone", "Address", "Area", "Payment", "Transaction ID", "Items", "Subtotal", "Discount", "Delivery", "Total", "Coupon", "Courier", "Tracking", "Customer note", "Admin note", "Upazila / thana / city area", "District", "Division"})
 	c.WriteAll(lines)
 }
 
@@ -231,7 +234,7 @@ func adminUpdateOrder(w http.ResponseWriter, r *http.Request) {
 
 func adminCustomers(w http.ResponseWriter, r *http.Request) {
 	writeList(w, r, `SELECT jsonb_build_object('phone',o.phone,'name',(array_agg(o.name ORDER BY o.id DESC))[1],'orders',count(*),
-		'cancelled',count(*) FILTER (WHERE o.status IN `+outStatuses+`),'spent',coalesce(sum(o.total) FILTER (WHERE o.status NOT IN `+outStatuses+`),0),'last',max(o.created_at))
+		'cancelled',count(*) FILTER (WHERE o.status IN `+outStatuses+`),'spent',coalesce(sum(o.total) FILTER (WHERE o.status='delivered'),0),'last',max(o.created_at))
 		FROM orders o WHERE o.phone ILIKE $1 OR o.name ILIKE $1 GROUP BY o.phone ORDER BY max(o.created_at) DESC LIMIT 200`, "%"+strings.TrimSpace(r.URL.Query().Get("q"))+"%")
 }
 

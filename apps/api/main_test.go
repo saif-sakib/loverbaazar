@@ -230,7 +230,7 @@ func call(t *testing.T, c *http.Client, method, path string, body any, admin boo
 }
 
 func order(extra M, items ...M) M {
-	o := M{"items": items, "name": "Rahim", "phone": "01710076076", "address": "House 1, Jashore", "area": "jashore", "payment": "cod"}
+	o := M{"items": items, "name": "Rahim", "phone": "01710076076", "address": "House 1, Main Road", "district": "BD-22", "locality": "Jashore Sadar", "area": "jashore", "payment": "cod"}
 	for k, v := range extra {
 		o[k] = v
 	}
@@ -670,18 +670,37 @@ func TestContent(t *testing.T) {
 
 func TestDashboardAndExports(t *testing.T) {
 	reset(t)
-	call(t, nil, "POST", "/api/checkout", order(M{"name": "=cmd()"}, M{"id": 1, "qty": 1}), false)
+	_, placed := call(t, nil, "POST", "/api/checkout", order(M{"name": "=cmd()"}, M{"id": 1, "qty": 1}), false)
 	code, d := call(t, nil, "GET", "/api/admin/dashboard", nil, true)
-	if code != 200 || d["todayOrders"].(float64) != 1 || d["todaySales"].(float64) != 1060 || len(d["series"].([]any)) != 14 {
+	if code != 200 || d["todayOrders"] != float64(1) || d["todaySales"] != float64(0) || len(d["series"].([]any)) != 14 {
 		t.Fatalf("%d %v", code, d)
 	}
 	code, o := call(t, nil, "GET", "/api/admin/orders?q=01710&status=pending", nil, true)
-	if code != 200 || o["total"].(float64) != 1 {
+	if code != 200 || o["total"] != float64(1) || o["sales"] != float64(0) {
 		t.Fatalf("%d %v", code, o)
 	}
 	code, c := call(t, nil, "GET", "/api/admin/orders?status=shipped", nil, true)
 	if code != 200 || c["total"].(float64) != 0 {
 		t.Fatalf("%d %v", code, c)
+	}
+	path := "/api/admin/orders/" + placed["number"].(string)
+	for _, step := range []struct {
+		status string
+		sales  float64
+	}{{"confirmed", 0}, {"shipped", 0}, {"delivered", 1060}, {"returned", 0}} {
+		if code, out := call(t, nil, "PUT", path, M{"status": step.status}, true); code != 200 {
+			t.Fatalf("%s: %d %v", step.status, code, out)
+		}
+		code, d := call(t, nil, "GET", "/api/admin/dashboard", nil, true)
+		series := d["series"].([]any)
+		if code != 200 || d["todayOrders"] != float64(1) || d["todaySales"] != step.sales || d["monthSales"] != step.sales ||
+			series[len(series)-1].(M)["sales"] != step.sales || (len(d["top"].([]any)) > 0) != (step.sales > 0) {
+			t.Fatalf("%s dashboard: %d %v", step.status, code, d)
+		}
+		code, o := call(t, nil, "GET", "/api/admin/orders?q=Khulna+Division", nil, true)
+		if code != 200 || o["total"] != float64(1) || o["sales"] != step.sales {
+			t.Fatalf("%s orders: %d %v", step.status, code, o)
+		}
 	}
 	req, _ := http.NewRequest("GET", api.URL+"/api/admin/orders.csv", nil)
 	req.Header.Set("X-Admin-Token", adminKey)
@@ -692,7 +711,8 @@ func TestDashboardAndExports(t *testing.T) {
 	defer res.Body.Close()
 	var buf bytes.Buffer
 	buf.ReadFrom(res.Body)
-	if !strings.Contains(buf.String(), `'=cmd()`) || !strings.Contains(buf.String(), "Product 1 x1") {
+	if !strings.Contains(buf.String(), `'=cmd()`) || !strings.Contains(buf.String(), "Product 1 x1") ||
+		!strings.Contains(buf.String(), "Jashore District, Khulna Division") || !strings.Contains(buf.String(), "Jashore Sadar,Jashore,Khulna") {
 		t.Fatal(buf.String())
 	}
 	if _, err := db.Exec(bg, `INSERT INTO users(name,phone,password_hash) VALUES('A','01810000000','x')`); err != nil {

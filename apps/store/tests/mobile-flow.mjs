@@ -182,7 +182,9 @@ try {
   await shot(buyer, 'checkout-summary-375');
   await buyer.locator('[name="name"]').fill('Mobile fixture buyer');
   await buyer.locator('[name="phone"]').fill('০১৭১০০০০০০০');
-  await buyer.locator('[name="address"]').fill('Fixture address, Jashore, Bangladesh');
+  await buyer.locator('[name="district"]').selectOption('BD-22');
+  await buyer.locator('[name="locality"]').fill('যশোর সদর');
+  await buyer.locator('[name="address"]').fill('Fixture address, Example Road');
   const area = stock.settings.delivery[0];
   const cod = stock.settings.payments.find(p => p.enabled && !p.number);
   assert.ok(cod, 'Local fixture must have a non-prepaid method');
@@ -199,6 +201,11 @@ try {
   const order = orders.orders.find(o => o.number === number);
   assert.equal(order.total, 1000 + (stock.settings.freeOver && 1000 >= stock.settings.freeOver ? 0 : area.fee));
   assert.equal(order.phone, '01710000000');
+  assert.equal(order.district, 'Jashore');
+  assert.equal(order.division, 'Khulna');
+  assert.equal(order.locality, 'যশোর সদর');
+  assert.equal(orders.sales, 0);
+  assert.match(await buyer.locator('[data-order] .order').textContent(), /যশোর সদর, Jashore District, Khulna Division/);
   await shot(buyer, 'receipt-375');
   const wrongPhone = await context.request.get(`/api/track?order=${number}&phone=01999999999`);
   assert.equal(wrongPhone.status(), 404);
@@ -213,6 +220,7 @@ try {
   await manage.click();
   const status = details.locator('[name="status"]');
   const saveOrder = details.getByRole('button', { name: 'Save order' });
+  assert.match(await details.textContent(), /যশোর সদর, Jashore District, Khulna Division/);
   assert.equal(await saveOrder.isEnabled(), false);
   await status.selectOption('confirmed');
   assert.equal((await request('GET', '/api/admin/orders')).orders.find(o => o.number === number).status, 'pending');
@@ -227,6 +235,15 @@ try {
   const shipment = (await request('GET', '/api/admin/orders')).orders.find(o => o.number === number);
   assert.equal(shipment.courier, 'Fixture courier');
   assert.equal(shipment.tracking, 'FIXTURE-123');
+  assert.equal((await request('GET', '/api/admin/analytics')).today.sales, 0);
+  await manage.click();
+  await status.selectOption('delivered');
+  await saveOrder.click();
+  await row.locator('.tag.delivered').waitFor();
+  const today = (await request('GET', '/api/admin/analytics')).today;
+  assert.equal(today.orders, 1);
+  assert.equal(today.delivered, 1);
+  assert.equal(today.sales, order.total);
   assert.equal(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await shot(admin, 'admin-orders-375');
   // Relative stock edit while an existing editor holds an older stock value.
@@ -246,7 +263,8 @@ try {
   const afterCancel = await request('GET', '/api/admin/products');
   assert.equal((Array.isArray(afterCancel) ? afterCancel : afterCancel.products).find(p => p.id === product.id).stock, 4);
   const csv = await context.request.get('/api/admin/orders.csv', { headers });
-  assert.equal(csv.status(), 200); assert.match(await csv.text(), new RegExp(number));
+  assert.equal(csv.status(), 200);
+  assert.match(await csv.text(), new RegExp(`${number}.*যশোর সদর,Jashore,Khulna`));
   // An authenticated customer applies a real coupon, then loses the response after the server commits.
   await request('PUT', '/api/admin/coupons/FIXTURE', { kind: 'amount', value: 50, minOrder: 0, maxUses: 1, expires: '', active: true });
   await buyer.goto('/my-account/');
@@ -264,7 +282,9 @@ try {
   const pay = stock.settings.payments.find(p => p.enabled && p.number);
   const outside = stock.settings.delivery.find(z => z.fee > 0);
   assert.ok(pay && outside, 'Fixture requires manual payment and a paid delivery zone');
-  await buyer.locator('[name="address"]').fill('House 12 <Unit B>, Example Road, near the community centre, Jashore, Bangladesh');
+  await buyer.locator('[name="district"]').selectOption('BD-13');
+  await buyer.locator('[name="locality"]').fill('Mirpur');
+  await buyer.locator('[name="address"]').fill('House 12 <Unit B>, Example Road, near the community centre');
   await buyer.getByText('Add email or delivery note', {exact:true}).click();
   await buyer.locator('[name="email"]').fill('private-fixture@example.invalid');
   await buyer.locator('[name="area"]').selectOption(outside.id);
@@ -299,6 +319,14 @@ try {
   assert.equal(saved[0].discount, 50);
   assert.equal(saved[0].status, 'pending');
   assert.equal(saved[0].email, 'private-fixture@example.invalid');
+  assert.equal(saved[0].district_code, 'BD-13');
+  assert.equal(saved[0].locality, 'Mirpur');
+  await buyer.goto('/product/mobile-fixture-cooker/');
+  await buyer.locator('[data-primary-buy]').click();
+  await buyer.waitForURL('**/checkout/');
+  await buyer.waitForFunction(() => document.querySelector('[name="district"]').value === 'BD-13');
+  assert.equal(await buyer.locator('[name="locality"]').inputValue(), 'Mirpur');
+  assert.equal(await buyer.locator('[name="address"]').inputValue(), saved[0].address_line);
   await request('PUT', `/api/admin/orders/${paidOrder.number}`, {adminNote: 'Private staff fixture note'});
   // The deployed CSP blocks blob workers. Exercise the full branded download
   // under that policy even when the local asset server omits custom headers.
@@ -326,6 +354,7 @@ try {
   const invoice = admin.getByRole('dialog', {name: `Invoice ${paidOrder.number}`});
   await invoice.waitFor();
   assert.match(await invoice.textContent(), /House 12 <Unit B>, Example Road/);
+  assert.match(await invoice.textContent(), /Mirpur, Dhaka District, Dhaka Division/);
   assert.match(await invoice.locator('.invoice-total').textContent(), /Order total৳550/);
   assert.doesNotMatch(await invoice.textContent(), /private-fixture@example|Private staff fixture note/i);
   const retryPDF = invoice.getByRole('button', {name: 'Retry PDF'});
@@ -396,7 +425,7 @@ try {
   const lastUnit = await request('POST', '/api/admin/products', { name: 'Last unit fixture', slug: 'last-unit-fixture', price: 1250, regular: 1250, stock: 1 });
   const race = await Promise.all(Array.from({ length: 20 }, async (_, i) => {
     const start = performance.now();
-    const r = await context.request.post('/api/checkout', { data: { items: [{ id: lastUnit.id, qty: 1, price: 1 }], name: 'Race fixture', phone: `01710000${String(i + 100).padStart(3, '0')}`, address: 'Disposable race fixture address', area: area.id, payment: cod.id } });
+    const r = await context.request.post('/api/checkout', { data: { items: [{ id: lastUnit.id, qty: 1, price: 1 }], name: 'Race fixture', phone: `01710000${String(i + 100).padStart(3, '0')}`, address: 'Disposable race fixture address', district: 'BD-22', locality: 'Jashore Sadar', area: area.id, payment: cod.id } });
     return { status: r.status(), out: await r.json(), ms: performance.now() - start };
   }));
   assert.equal(race.filter(r => r.status === 200).length, 1);

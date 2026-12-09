@@ -131,6 +131,26 @@ test("API errors include a Worker-assigned request reference and safe retry guid
   assert.doesNotMatch(await res.text(),/private provider/);
 });
 
+test("checkout requests always carry the Worker's address version", async () => {
+  const { worker } = await fixture();
+  const originFetch = globalThis.fetch;
+  let addressVersion;
+  globalThis.fetch = async (_url, options) => {
+    addressVersion = options.headers.get("X-Checkout-Address-Version");
+    return Response.json({ number: "LB-FIXTURE" });
+  };
+  try {
+    const request = new Request("https://shop.test/api/checkout", {
+      method: "POST", body: "{}", headers: { "X-Checkout-Address-Version": "1" },
+    });
+    const response = await worker.fetch(request, { API_ORIGIN: "https://api.test", ORIGIN_SECRET: "fixture" }, {});
+    assert.equal(response.status, 200);
+    assert.equal(addressVersion, "2");
+  } finally {
+    globalThis.fetch = originFetch;
+  }
+});
+
 test("publication invalidates stock cache without letting URL queries choose the cache key", async () => {
   const { worker } = await fixture();
   let release = "a".repeat(32);

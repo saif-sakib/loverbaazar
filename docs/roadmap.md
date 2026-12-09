@@ -976,3 +976,15 @@ Production and preview builds, the API race suite, 64 storefront tests and 19 ac
 **Local verification, 25 November 2026.** The API race suite verified mixed carts in both areas at the applicable charge. The 64 storefront tests, production and preview builds, and accessibility scans passed. Playwright added a labeled product through Admin, checked the published badge at eight viewport widths, completed an Outside Jashore guest order at the configured fee, and published the product again with the label cleared. The cleared setting took precedence over the old notice in its short description.
 
 **Release verification.** After the code release, click Publish in Admin. On a physical Android and iPhone, open a labeled product and check for the badge beside its delivery details. Add it to the cart and confirm that checkout offers Inside Jashore and Outside Jashore. Admins can set or clear the checkbox in the product editor, then save and publish.
+
+### Task 79 — Count delivered sales and collect complete delivery addresses
+
+**Status** In progress. Production release and physical-phone checks are pending.
+
+- Count every order by its placement date. Count delivered sales and units by the Bangladesh delivery date and remove returned orders from those sales. Verify the status changes across Analytics, Overview and Orders. [Reporting definitions](seo-performance.md#29-search-console-and-private-measurement)
+- Require a district from the bilingual list of 64 districts, an upazila, thana or city area, and a street or village address. Derive the division and carry the full address into Admin, order tracking, invoices and CSV exports. Apply the configured delivery fees and restrict the Inside Jashore area to the Jashore district. [Bangladesh National Portal district directory](https://bangladesh.gov.bd/views/district-list)
+- Verify the migration from existing orders, older checkout retries, phone layouts and the guest and signed-in purchase flows.
+
+**Local verification, 9 December 2026.** The PostgreSQL upgrade kept original addresses and recovered delivery dates from saved events, with an order-date fallback. The Go race suite and 14 Worker tests passed. Production and preview builds, 66 UI tests and 21 accessibility scans passed. The disposable shop verified both checkout paths, address autofill, tracking, invoice and CSV output, and delivered sales after changing order status. Chromium and Firefox passed the 320–1440 px viewport checks. A throttled 390 px checkout with Bangla address input transferred 168 KB and met the existing transfer budgets. WebKit verification is pending because the host lacks its ICU 74 runtime.
+
+**Release verification.** Run the coordinated code release and confirm that checkout loads the district picker on Android and iPhone. Check that a pending order appears in Orders placed, a delivered order appears in Delivered sales on the delivery date, and a return removes the sale.

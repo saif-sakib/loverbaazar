@@ -608,9 +608,11 @@
       discount = Math.min(discount, data.sub);
       const goods = data.sub - discount;
       const pieces = lines.reduce((count, line) => count + line.qty, 0);
-      const delivery = s.delivery.map((zone) => ({ ...zone, fee: deliveryCharge(zone, s, goods, pieces) }));
-      // No area is chosen for the customer: the first one may be free, and a guess would be wrong.
-      options(f.area, delivery, delivery.length > 1 ? "Choose your area" : "");
+      const outsideJashore = f.district.value && f.district.value !== "BD-22";
+      const delivery = s.delivery
+        .filter((zone) => !outsideJashore || zone.id !== "jashore")
+        .map((zone) => ({ ...zone, fee: deliveryCharge(zone, s, goods, pieces) }));
+      options(f.area, delivery, delivery.length ? (delivery.length > 1 ? "Choose your area" : "") : "No delivery area available");
       const payments = s.payments.filter((p) => p.enabled);
       const keepPayment = f.payment.value;
       options(f.payment, payments);
@@ -632,7 +634,7 @@
           )
           .join("") +
         (discount ? `<div class="row"><span>Discount (${esc(code)})</span><b>−${taka(discount)}</b></div>` : "") +
-        `<div class="row"><span>Delivery charge</span><b>${!zone ? "Choose delivery area" : fee ? taka(fee) : "Free"}</b></div>` +
+        `<div class="row"><span>Delivery charge</span><b>${!delivery.length ? "Unavailable" : !zone ? "Choose delivery area" : fee ? taka(fee) : "Free"}</b></div>` +
         (fee > 0 && pieces > 1 ? `<p class="meta">${deliveryQuantityNote(pieces)}</p>` : "") +
         `<div class="row total"><span>${zone ? "Total" : discount ? "Subtotal after discount" : "Subtotal"}</span><span>${taka(total)}</span></div>`;
       const estimate = $("[data-checkout-total]", f);
@@ -643,14 +645,14 @@
       const eta = $("[data-eta]", f);
       eta.hidden = !zone?.days;
       eta.textContent = zone?.days ? `Usually arrives in ${zone.days}.` : "";
-      const manualReady = !!pay?.number && !!zone && paymentDetailsFresh && s.ordersOpen;
+      const manualReady = !!pay?.number && !!zone && !!f.district.value && paymentDetailsFresh && s.ordersOpen;
       $("[data-txn]", f).hidden = !manualReady;
       f.txnid.required = manualReady;
       f.txnid.minLength = manualReady ? 6 : 0;
       const instructions = $("[data-pay]", f);
       let paymentNote = "";
       if (s.ordersOpen && manual) {
-        if (!zone) paymentNote = "Choose your delivery area to see the amount to send.";
+        if (!f.district.value || !zone) paymentNote = "Choose your district and delivery area to see the amount to send.";
         else if (!manualReady) paymentNote = "Current payment details are unavailable. Choose cash on delivery if it’s available, or contact the shop.";
         else if (agreed && f.txnid.value) paymentNote = "Your total changed. If you already sent a payment, contact the shop before sending any more money.";
         else paymentNote = `Send ${taka(total)} to ${pay.number}, then enter the transaction ID. The shop must verify this payment. Entering a transaction ID doesn’t confirm payment.`;
@@ -663,13 +665,15 @@
       const closed = $("[data-closed]");
       closed.hidden = s.ordersOpen;
       closed.textContent = s.ordersOpen ? "" : s.closedNote;
-      submit.disabled = placing || applying || !s.ordersOpen || !!sold || !!over || short || !pay || (manual && !manualReady);
+      submit.disabled = placing || applying || !s.ordersOpen || !!sold || !!over || short || !delivery.length || !pay || (manual && !manualReady);
       $("[data-apply]").disabled = placing || applying;
       err.textContent = sold
         ? `${sold.p.name} is sold out. Please remove it from your cart.`
         : over
           ? `Only ${maxFor(over.p.id)} of ${over.p.name} can be ordered. Please update your cart.`
-        : !pay
+        : !delivery.length
+          ? "Delivery is unavailable for this district. Please contact the shop for help."
+          : !pay
           ? "No payment method is available. Please contact the shop."
         : short
           ? `The minimum online order is ${taka(s.minOrder)}.`
@@ -739,7 +743,12 @@
         if (!f.name.value) f.name.value = u.name;
         if (!f.phone.value) f.phone.value = u.phone;
         const last = u.orders[0];
-        if (last && !f.address.value) f.address.value = last.address;
+        if (last && !details.disabled && ![f.district, f.locality, f.address].some(field => field.value)) {
+          f.district.value = last.district_code || "";
+          f.locality.value = last.locality || "";
+          f.address.value = last.address_line || last.address;
+          repaint();
+        }
       })
       .catch(() => {});
 
@@ -770,6 +779,8 @@
           name: d.name,
           phone: normalizePhone(d.phone),
           email: d.email || "",
+          district: d.district,
+          locality: d.locality.trim(),
           address: d.address,
           area: d.area,
           payment: d.payment,
@@ -824,6 +835,7 @@
     return `<div class="panel order"><h3>${esc(o.number)}</h3>
       <ol class="steps">${steps.map((s, i) => `<li class="${i <= reached ? "on" : ""}"><b>${esc(STATUS[s] || s)}</b><small>${esc(when(s))}</small></li>`).join("")}</ol>
       ${o.courier ? `<p class="meta">Courier: ${esc(o.courier)}${o.tracking ? `, tracking number ${esc(o.tracking)}` : ""}</p>` : ""}
+      ${o.address ? `<p><strong>Delivery address</strong><br>${esc(o.address)}</p>` : ""}
       ${(o.items || []).map((i) => `<div class="row"><span>${esc(i.name)} × ${i.qty}</span><b>${taka(i.price * i.qty)}</b></div>`).join("")}
       ${o.discount ? `<div class="row"><span>Discount</span><b>−${taka(o.discount)}</b></div>` : ""}
       <div class="row"><span>Delivery charge</span><b>${o.shipping ? taka(o.shipping) : "Free"}</b></div>
