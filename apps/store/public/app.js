@@ -620,7 +620,7 @@
         districtLabel.textContent = selectedDistrict.label;
         districtLabel.hidden = false;
       }
-      const division = selectedDistrict?.dataset.division || selectedDistrict?.closest("optgroup")?.label || "";
+      const division = selectedDistrict?.closest("optgroup")?.label || "";
       if (divisionOutput && divisionOutput.textContent !== division) {
         divisionOutput.hidden = !division;
         divisionOutput.textContent = division;

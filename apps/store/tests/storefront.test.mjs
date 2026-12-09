@@ -159,10 +159,11 @@ test('guest checkout requires a district and locality and uses the applicable de
     'Contact details', 'Delivery address', 'Delivery fee and payment',
   ]);
   assert.equal(await district.locator('optgroup').count(), 8);
-  const districts = await district.locator('option[value^="BD-"]').evaluateAll(options => options.map(option => option.value));
+  assert.equal(await district.locator(':scope > option').count(), 1, 'Only the placeholder sits outside the division groups');
+  const districts = await district.locator('optgroup option').evaluateAll(options => options.map(option => option.value));
   assert.equal(districts.length, 64);
   assert.equal(new Set(districts).size, 64);
-  assert.equal(districts[0], 'BD-22');
+  assert.equal(await district.locator('optgroup[label="Khulna Division · খুলনা"] option[value="BD-22"]').count(), 1);
   assert.equal(await district.inputValue(), '');
   assert.equal(await districtLabel.textContent(), 'Choose your district');
   assert.equal(await division.isVisible(), false);
@@ -175,6 +176,8 @@ test('guest checkout requires a district and locality and uses the applicable de
   assert.equal(await district.evaluate(el => el === document.activeElement && el.validity.valueMissing), true);
 
   await district.press('ArrowDown');
+  assert.equal(await district.inputValue(), districts[0]);
+  await district.selectOption('BD-22');
   await division.filter({ hasText: /^Khulna Division · খুলনা$/ }).waitFor();
   assert.equal(await district.inputValue(), 'BD-22');
   assert.equal(await districtLabel.textContent(), 'Jashore · যশোর');
@@ -941,6 +944,11 @@ test('account loading failures have a retry and expired sessions offer optional 
 test('phone checkout has unobstructed controls and reopens invalid optional details', () => shop(async page => {
   await fillCheckout(page);
   assert.equal(await page.locator('.mobile-nav').isVisible(), false);
+  assert.deepEqual(await page.locator('[data-checkout] textarea').evaluateAll(fields => fields.map(field => getComputedStyle(field).resize)), ['none', 'none']);
+  const address = page.locator('[name="address"]');
+  const addressHeight = await address.evaluate(el => el.clientHeight);
+  await address.fill('উদাহরণ সড়ক\nবাজারের পূর্ব পাশে\nবড় সেতুর কাছে\nপুরনো ডাকঘরের পেছনে');
+  assert.ok(await address.evaluate((el, height) => el.clientHeight === height && el.scrollHeight > height, addressHeight));
   const submit = page.getByRole('button', { name: 'Place order' });
   const box = await submit.boundingBox();
   assert.ok(box.height >= 44);

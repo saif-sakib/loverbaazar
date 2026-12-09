@@ -203,6 +203,7 @@ fieldset.panel { margin: 0; }
 .checkout-head .title { margin: 4px 0; }
 .checkout-head > p { margin: 0; color: var(--mute); font-size: .875rem; }
 .checkout-form { display: grid; gap: 12px; align-items: start; margin-bottom: 36px; }
+.checkout-form textarea { resize: none; }
 .checkout-wrap .panel { padding: clamp(14px, 3vw, 22px); }
 .checkout-state { margin-bottom: 20px; }
 .checkout-heading { margin: 0 0 12px; font-size: 1.125rem; }
