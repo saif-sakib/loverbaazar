@@ -3,6 +3,9 @@ import Base from "../../layouts/Base.astro";
 import { SITE, LIVE, telOf } from "../../lib/shop";
 import divisions from "../../../../api/delivery-districts.json";
 const site = import.meta.env.PUBLIC_TURNSTILE_SITE;
+const localDivision = divisions.find((division) => division.districts.some((district) => district.code === "BD-22"));
+const localDistrict = localDivision?.districts.find((district) => district.code === "BD-22");
+const divisionLabel = (division: (typeof divisions)[number]) => `${division.name} Division · ${division.bangla}`;
 ---
 
 <Base title="Checkout" noindex>
@@ -73,26 +76,30 @@ const site = import.meta.env.PUBLIC_TURNSTILE_SITE;
         </section>
         <section class="checkout-group" aria-labelledby="checkout-address-title">
           <h2 class="checkout-heading" id="checkout-address-title">Delivery address</h2>
-          <div class="checkout-fields">
-            <div class="field">
-              <label for="checkout-district">District <span lang="bn">(জেলা)</span></label>
+          <div class="field">
+            <label for="checkout-district">District <span lang="bn">(জেলা)</span></label>
+            <div class="district-picker">
+              <span class="district-picker-label" data-district-label aria-hidden="true" hidden></span>
               <select id="checkout-district" name="district" required autocomplete="shipping address-level2" aria-describedby="checkout-division">
                 <option value="">Choose your district</option>
+                {localDistrict && localDivision && (
+                  <option value={localDistrict.code} data-division={divisionLabel(localDivision)}>{localDistrict.name} · {localDistrict.bangla}</option>
+                )}
                 {divisions.map((division) => (
-                  <optgroup label={`${division.name} Division · ${division.bangla}`}>
-                    {division.districts.map((district) => (
+                  <optgroup label={divisionLabel(division)}>
+                    {division.districts.filter((district) => district.code !== localDistrict?.code).map((district) => (
                       <option value={district.code}>{district.name} · {district.bangla}</option>
                     ))}
                   </optgroup>
                 ))}
               </select>
-              <output class="field-help" id="checkout-division" for="checkout-district" data-checkout-division hidden></output>
             </div>
-            <label class="field">
-              Upazila, thana or city area
-              <input name="locality" required maxlength="100" autocomplete="shipping address-level3" />
-            </label>
+            <output class="field-help" id="checkout-division" for="checkout-district" data-checkout-division hidden></output>
           </div>
+          <label class="field">
+            Upazila, thana or city area
+            <input name="locality" required maxlength="100" autocomplete="shipping address-level3" />
+          </label>
           <label class="field">
             Road, neighborhood or village
             <textarea name="address" rows="2" required minlength="5" maxlength="500" autocomplete="shipping address-line1"></textarea>

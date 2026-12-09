@@ -564,6 +564,7 @@
     const loadingStatus = $("[data-checkout-status]", loading);
     const retryLoading = $("[data-checkout-retry]", loading);
     const retrySecurity = $("[data-security-retry]", f);
+    const districtLabel = $("[data-district-label]", f);
     const divisionOutput = $("[data-checkout-division]", f);
     const buildingField = f.elements.namedItem("building");
     const settings = () => live || JSON.parse(f.dataset.live);
@@ -610,7 +611,12 @@
       discount = Math.min(discount, data.sub);
       const goods = data.sub - discount;
       const pieces = lines.reduce((count, line) => count + line.qty, 0);
-      const division = f.district.selectedOptions[0]?.closest("optgroup")?.label || "";
+      const selectedDistrict = f.district.selectedOptions[0];
+      if (districtLabel && selectedDistrict && districtLabel.textContent !== selectedDistrict.label) {
+        districtLabel.textContent = selectedDistrict.label;
+        districtLabel.hidden = false;
+      }
+      const division = selectedDistrict?.dataset.division || selectedDistrict?.closest("optgroup")?.label || "";
       if (divisionOutput && divisionOutput.textContent !== division) {
         divisionOutput.hidden = !division;
         divisionOutput.textContent = division;

@@ -209,6 +209,41 @@ fieldset.panel { margin: 0; }
 .checkout-group + .checkout-group { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
 .checkout-group .checkout-extra { margin-bottom: 0; }
 .checkout-fields { display: grid; column-gap: 14px; }
+.district-picker { position: relative; margin-top: 6px; }
+.district-picker select { margin-top: 0; }
+.district-picker-label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--touch);
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  font-size: 1rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.district-picker-label::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-bottom: 4px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+/* Open the native picker while the selected name wraps in the label beneath it. */
+.district-picker-label:not([hidden]) + select {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 1rem;
+}
+.district-picker:focus-within .district-picker-label { outline: 2px solid var(--brand); outline-offset: 2px; }
 .checkout-item {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) auto;

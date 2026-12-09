@@ -149,7 +149,8 @@ test('guest checkout requires a district and locality and uses the applicable de
   });
   await ready(page, '/checkout/');
   const address = page.getByRole('region', { name: 'Delivery address' });
-  const district = address.locator('[name="district"]');
+  const district = address.getByRole('combobox', { name: 'District (জেলা)' });
+  const districtLabel = address.locator('[data-district-label]');
   const division = address.locator('[data-checkout-division]');
   const locality = address.locator('[name="locality"]');
   const area = page.locator('[name="area"]');
@@ -158,7 +159,12 @@ test('guest checkout requires a district and locality and uses the applicable de
     'Contact details', 'Delivery address', 'Delivery fee and payment',
   ]);
   assert.equal(await district.locator('optgroup').count(), 8);
-  assert.equal(await district.locator('optgroup option').count(), 64);
+  const districts = await district.locator('option[value^="BD-"]').evaluateAll(options => options.map(option => option.value));
+  assert.equal(districts.length, 64);
+  assert.equal(new Set(districts).size, 64);
+  assert.equal(districts[0], 'BD-22');
+  assert.equal(await district.inputValue(), '');
+  assert.equal(await districtLabel.textContent(), 'Choose your district');
   assert.equal(await division.isVisible(), false);
   await area.selectOption('jashore');
   await page.locator('[name="name"]').fill('Test buyer');
@@ -168,10 +174,15 @@ test('guest checkout requires a district and locality and uses the applicable de
   assert.equal(request, undefined);
   assert.equal(await district.evaluate(el => el === document.activeElement && el.validity.valueMissing), true);
 
+  await district.press('ArrowDown');
+  await division.filter({ hasText: /^Khulna Division · খুলনা$/ }).waitFor();
+  assert.equal(await district.inputValue(), 'BD-22');
+  assert.equal(await districtLabel.textContent(), 'Jashore · যশোর');
+
   await district.selectOption('BD-13');
   await division.filter({ hasText: /^Dhaka Division · ঢাকা$/ }).waitFor();
   await page.waitForFunction(() => document.querySelector('[name="area"]').value === 'outside');
-  assert.match(await district.locator(':checked').textContent(), /Dhaka.*ঢাকা/);
+  assert.equal(await districtLabel.textContent(), 'Dhaka · ঢাকা');
   assert.equal(await area.locator('[value="jashore"]').count(), 0);
   assert.equal(await page.locator('[data-checkout-total]').textContent(), 'Delivery ৳200 · Total ৳1,200');
   await place.click();

@@ -64,7 +64,15 @@ for (const name of selected) {
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
           `${name} ${route} has page overflow at ${width}×${height}`);
         if (route === '/checkout/') {
-          await page.locator('[name="district"]').selectOption('BD-22');
+          await page.locator('[name="district"]').selectOption('BD-45');
+          const districtLabel = page.locator('[data-district-label]').filter({ hasText: /^Chapai Nawabganj · চাঁপাইনবাবগঞ্জ$/ });
+          await districtLabel.waitFor();
+          assert.ok(await districtLabel.evaluate(label => {
+            const range = document.createRange();
+            range.selectNodeContents(label);
+            const bounds = label.getBoundingClientRect();
+            return Array.from(range.getClientRects()).every(rect => rect.left >= bounds.left && rect.right <= bounds.right + 1);
+          }), `${name} shows the full district label at ${width}px`);
           for (const field of ['district', 'locality', 'address', 'building']) {
             const box = await page.locator(`[name="${field}"]`).boundingBox();
             assert.ok(box && box.height >= 44 && box.x >= 0 && box.x + box.width <= width,
