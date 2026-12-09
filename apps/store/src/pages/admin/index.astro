@@ -3,6 +3,7 @@ import "../../styles/fonts.css";
 import "../../styles/site.css";
 import "../../styles/admin.css";
 import "../../styles/mobile.css";
+const scriptVersion = process.env.GITHUB_SHA ? `?v=${encodeURIComponent(process.env.GITHUB_SHA)}` : "";
 ---
 
 <!doctype html>
@@ -14,6 +15,7 @@ import "../../styles/mobile.css";
     <title>LoverBaazar Admin</title>
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
+    <script is:inline src={`/select-picker.js${scriptVersion}`} defer></script>
     <script is:inline src="/admin.js" defer></script>
   </head>
   <body class="admin">

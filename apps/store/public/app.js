@@ -588,12 +588,16 @@
     });
 
     const options = (select, list, hint) => {
+      const choices = list.map(({ id, label, fee }) => ({
+        id,
+        label: fee === undefined ? label : `${label} (${fee ? taka(fee) : "Free"})`,
+      }));
+      if (hint) choices.unshift({ id: "", label: hint });
+      // Replacing the choices can close an open picker during a stock refresh.
+      if (select.options.length === choices.length && choices.every(({ id, label }, i) =>
+        select.options[i].value === id && select.options[i].label === label)) return;
       const keep = select.value;
-      select.innerHTML =
-        (hint ? `<option value="">${esc(hint)}</option>` : "") +
-        list
-          .map((o) => `<option value="${esc(o.id)}">${esc(o.label)}${o.fee === undefined ? "" : ` (${o.fee ? taka(o.fee) : "Free"})`}</option>`)
-          .join("");
+      select.replaceChildren(...choices.map(({ id, label }) => new Option(label, id)));
       if (list.some((o) => o.id === keep)) select.value = keep;
     };
 

@@ -994,3 +994,14 @@ Production and preview builds, the API race suite, 64 storefront tests and 19 ac
 **District picker verification, 9 December 2026.** A 320 px visual check confirmed that Chapai Nawabganj's full bilingual name wraps. The native select received pointer input across the field. Chromium keyboard tests verified that the field starts blank and Jashore is the first choice. Chromium and Firefox checked the selected label at eight viewport sizes. All 15 targeted storefront tests, 21 accessibility scans, the Go race suite and disposable checkout passed.
 
 **Release verification.** Run the coordinated code release and check the address sections, the district picker and its division display on Android and iPhone. In Admin, check that the saved address and courier copy use the expected lines. Check that a pending order appears in Orders placed, a delivered order appears in Delivered sales on the delivery date, and a return removes the sale.
+
+### Task 80 — Keep desktop dropdowns open after a click
+
+**Status** In progress. Production desktop verification is pending.
+
+- Open the browser's built-in picker after a completed mouse click in checkout, storefront filters and Admin. Verify that a click opens the list and a subsequent choice updates the form.
+- Keep checkout delivery and payment options in place when a stock refresh delivers the same choices.
+
+**Local verification, 9 December 2026.** Firefox reproduced the close-on-release behavior in checkout, Shop and Admin before the fix. Chromium and Firefox verified a completed click opens the district, delivery and payment lists, Shop sorting, and Admin navigation, order status, product, category, coupon, homepage and offer controls. Headed Firefox with a desktop window manager confirmed a separate mouse click picks the Admin order filter. The Go race suite, production and preview builds, 66 UI tests, 21 accessibility scans and disposable checkout passed.
+
+**Release verification.** After the coordinated release, click and release the checkout district picker and an Admin order status or product filter. Verify that each menu stays open and accepts a separate click on an option.

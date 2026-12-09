@@ -238,8 +238,10 @@ test('a stale snapshot keeps mobile payment details hidden while cash on deliver
   assert.equal(await page.locator('[data-txn]').isVisible(), false);
   assert.equal(await page.getByRole('button', { name: 'Place order' }).isDisabled(), true);
   assert.doesNotMatch(await page.locator('footer').textContent(), /test-number/);
+  const paymentOption = await page.locator('[name="payment"] option[value="mobile"]').elementHandle();
   stale = false;
   await page.waitForFunction(() => document.querySelector('[data-pay]').textContent.includes('test-number'), null, { timeout: 10000 });
+  assert.equal(await paymentOption.evaluate(option => option.isConnected), true, 'An unchanged payment list stays in place during refresh');
   assert.equal(await page.locator('[data-txn]').isVisible(), true);
   assert.equal(await page.getByRole('button', { name: 'Place order' }).isEnabled(), true);
 }, { cart: { 1: 1 } }));

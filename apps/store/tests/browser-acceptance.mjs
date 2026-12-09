@@ -16,6 +16,55 @@ const dimensions = [
   [844, 390], [768, 1024], [1440, 900],
 ];
 
+async function verifyDesktopPickers(browser, name) {
+  const context = await browser.newContext({ baseURL: baseURL.href, viewport: { width: 1366, height: 900 } });
+  try {
+    const page = await context.newPage();
+    const supported = await page.evaluate(() => typeof HTMLSelectElement.prototype.showPicker === 'function' && CSS.supports('selector(select:open)'));
+    if (!supported) return;
+    await context.addInitScript(() => sessionStorage.setItem('t', 'local-admin-token-for-this-computer-only'));
+
+    const check = async (selector) => {
+      const select = page.locator(selector).first();
+      await select.scrollIntoViewIfNeeded();
+      const { x, y, width, height } = await select.boundingBox();
+      const before = await select.inputValue();
+      await page.mouse.move(x + width / 2, y + height / 2);
+      await page.mouse.down();
+      assert.equal(await select.evaluate(el => el.matches(':open')), false, `${name} waits for click on ${selector}`);
+      await page.mouse.up();
+      assert.equal(await select.evaluate(el => el.matches(':open')), true, `${name} leaves ${selector} open after release`);
+      assert.equal(await select.inputValue(), before, `${name} opens ${selector} without choosing a value`);
+      await select.evaluate(el => el.blur());
+    };
+
+    await page.goto(product);
+    await page.locator('[data-primary-buy]').click();
+    await page.waitForURL('**/checkout/');
+    for (const selector of ['#checkout-district', '[name="area"]', '[name="payment"]']) await check(selector);
+    await page.goto('/shop/');
+    await check('select[data-sort]');
+
+    await page.goto('/admin/#orders');
+    await check('#ost');
+    await page.locator('[data-order-row] [data-more]').first().click();
+    await check('select[name="status"]:visible');
+    for (const [section, selectors] of [
+      ['products', ['#pcat', '#pshow']],
+      ['categories', ['#quickcatform select[name="parent"]']],
+      ['coupons', ['select[name="kind"]']],
+      ['home', ['#hero-product', '#home select[data-k="cat"]']],
+      ['offers', ['#offer-add-product']],
+    ]) {
+      await page.goto(`/admin/#${section}`);
+      for (const selector of selectors) await check(selector);
+    }
+    await page.setViewportSize({ width: 768, height: 900 });
+    await check('#admin-section');
+    console.log(`PASS: ${name} desktop clicks keep storefront, checkout and Admin dropdowns open after release.`);
+  } finally { await context.close(); }
+}
+
 if (screenshots) await fs.mkdir(screenshots, { recursive: true });
 for (const name of selected) {
   assert.ok(engines[name], `Unknown browser ${name}`);
@@ -87,6 +136,8 @@ for (const name of selected) {
     }
     assert.deepEqual(errors, []);
     console.log(`PASS: ${name} ${browser.version()}, published image, shelf photos, cart and order summary under delayed stock requests, seven routes at eight viewport sizes.`);
+    await context.close();
+    await verifyDesktopPickers(browser, name);
   } finally {
     await browser.close();
   }

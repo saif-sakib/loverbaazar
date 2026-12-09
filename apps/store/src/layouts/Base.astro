@@ -7,7 +7,8 @@ import { MENU, SITE, LIVE, pages, catUrl, telOf, waOf, siteUrl, languageOf, spac
 import { resolveAdsenseClient, resolveAdSlot } from "../lib/adsense.mjs";
 const { title, seoTitle, description = SITE.description, image, noindex, canonical, socialTitle, socialDescription, type = "website", preconnectCloudinary = false, allowAds = false, language = languageOf(`${title || ""} ${description}`) } = Astro.props;
 const full = seoTitle || (title ? `${title} | ${spacedSiteName}` : `${spacedSiteName} | ${SITE.tagline}`);
-const appScript = process.env.GITHUB_SHA ? `/app.js?v=${encodeURIComponent(process.env.GITHUB_SHA)}` : "/app.js";
+const scriptVersion = process.env.GITHUB_SHA ? `?v=${encodeURIComponent(process.env.GITHUB_SHA)}` : "";
+const appScript = `/app.js${scriptVersion}`;
 const canon = canonical || siteUrl(Astro.url.pathname);
 const isHome = Astro.url.pathname === "/";
 const isCheckout = Astro.url.pathname === "/checkout/";
@@ -126,6 +127,7 @@ const extraPages = pages.filter((p: any) => !p.draft && !standardSlugs.has(p.slu
       </>
     )}
     <slot name="head" />
+    <script is:inline src={`/select-picker.js${scriptVersion}`} defer fetchpriority="low"></script>
     <script is:inline src={appScript} defer fetchpriority="low"></script>
     {emitAds && (
       <>

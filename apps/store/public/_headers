@@ -45,6 +45,9 @@
 /app.js
   Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
+/select-picker.js
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+
 /ads.js
   Cache-Control: public, max-age=300, stale-while-revalidate=86400
 
