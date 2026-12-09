@@ -123,11 +123,12 @@ func TestCheckoutInputs(t *testing.T) {
 	}
 	expect(t, "not json", "POST", "/api/checkout", "{oops", false, 400)
 	expect(t, "wrong type", "POST", "/api/checkout", `{"items":"x"}`, false, 400)
-	out := expect(t, "valid", "POST", "/api/checkout", good(nil), false, 200, `"number"`, `"total":1060`)
+	out := expect(t, "valid", "POST", "/api/checkout", good(M{"address": "Example Road", "building": " বাড়ি ১২ "}), false, 200, `"number"`, `"total":1060`)
 	var r struct{ Number string }
 	json.Unmarshal([]byte(out), &r)
 	tr := expect(t, "track", "GET", "/api/track?order="+strings.ToLower(r.Number)+"&phone=%2B8801711111111", nil, false, 200, r.Number, "Product 1", `"status":"pending"`,
-		`"district":"Jashore"`, `"division":"Khulna"`, `"locality":"যশোর সদর"`, `"address_line":"House 1, Main Road"`, "যশোর সদর, Jashore District, Khulna Division")
+		`"district":"Jashore"`, `"division":"Khulna"`, `"locality":"যশোর সদর"`, `"address_line":"Example Road"`, `"building":"বাড়ি ১২"`,
+		`"address_lines":["বাড়ি ১২","Example Road","যশোর সদর","Jashore District, Khulna Division"]`)
 	if strings.Contains(tr, "admin_note") {
 		t.Error("a customer can see the private note field")
 	}

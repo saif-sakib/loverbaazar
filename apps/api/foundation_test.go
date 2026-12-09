@@ -73,6 +73,10 @@ func TestRetryCannotReadDifferentOrder(t *testing.T) {
 	if c, _ := call(t, nil, "POST", "/api/checkout", changed, false); c != 409 {
 		t.Fatal(c)
 	}
+	changed = order(M{"key": "secret-retry-key", "building": "Unit 4"}, M{"id": 1, "qty": 1})
+	if c, _ := call(t, nil, "POST", "/api/checkout", changed, false); c != 409 {
+		t.Fatal(c)
+	}
 	if c, _ := call(t, nil, "POST", "/api/checkout", first, false); c != 200 {
 		t.Fatal(c)
 	}
@@ -107,6 +111,10 @@ func TestCheckoutAddressDuringWorkerRelease(t *testing.T) {
 	original := send("", 200)
 	if retry := send("2", 200); retry["number"] != original["number"] || stockOf(t, 1) != 49 {
 		t.Fatalf("legacy retry did not reuse the order: %v %v", original, retry)
+	}
+	records, err := orderJSON(bg, "o.number=$1", original["number"])
+	if err != nil || len(records) != 1 || !strings.Contains(string(records[0]), `"address_lines": ["House 1, Main Road"]`) {
+		t.Fatalf("legacy address rendering: %s %v", records, err)
 	}
 }
 func TestMigrationLockAndChecksums(t *testing.T) {

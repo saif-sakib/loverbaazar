@@ -105,6 +105,7 @@ function invoiceDocument(order, shop, logo) {
     timeZone: "Asia/Dhaka", day: "numeric", month: "short", year: "numeric",
   });
   const status = String(order.status || "");
+  const address = order.address_lines || [order.address];
   const contact = [shop.phone, shop.email].filter(Boolean).join(" · ");
   const sellerWidth = contentWidth - 155 - 12;
   const rows = (order.items || []).map(item => itemRow([
@@ -169,7 +170,7 @@ function invoiceDocument(order, shop, logo) {
             stack: [
               text("Deliver to", { color: muted, bold: true, margin: [0, 0, 0, 4] }),
               text(order.name, { bold: true }),
-              text([order.address, order.area && `(${order.area})`].filter(Boolean).join(" ")),
+              ...address.map(line => text(line)),
               text(order.phone),
             ],
           },
@@ -179,6 +180,7 @@ function invoiceDocument(order, shop, logo) {
               text("Order details", { color: muted, bold: true, margin: [0, 0, 0, 4] }),
               fact("Order status", status.charAt(0).toUpperCase() + status.slice(1)),
               fact("Payment method", order.payment),
+              ...(order.area ? [fact("Delivery area", order.area)] : []),
               ...(order.txn_id ? [fact("Transaction reference", order.txn_id)] : []),
             ],
           },

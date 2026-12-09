@@ -65,7 +65,7 @@ for (const name of selected) {
           `${name} ${route} has page overflow at ${width}×${height}`);
         if (route === '/checkout/') {
           await page.locator('[name="district"]').selectOption('BD-22');
-          for (const field of ['district', 'locality', 'address']) {
+          for (const field of ['district', 'locality', 'address', 'building']) {
             const box = await page.locator(`[name="${field}"]`).boundingBox();
             assert.ok(box && box.height >= 44 && box.x >= 0 && box.x + box.width <= width,
               `${name} ${field} fits at ${width}px`);

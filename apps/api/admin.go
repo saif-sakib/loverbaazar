@@ -138,7 +138,7 @@ func adminOrdersCSV(w http.ResponseWriter, r *http.Request) {
 	where, args := orderFilter(r)
 	rows, err := db.Query(r.Context(), `SELECT o.number,to_char(o.created_at AT TIME ZONE 'Asia/Dhaka','YYYY-MM-DD HH24:MI'),o.status,o.name,o.phone,o.address,o.area,o.payment,o.txn_id,
 		(SELECT string_agg(i.name||' x'||i.qty,'; ') FROM order_items i WHERE i.order_id=o.id),o.subtotal::text,o.discount::text,o.shipping::text,o.total::text,o.coupon,o.courier,o.tracking,o.note,o.admin_note,
-		o.locality,o.district,o.division
+		o.locality,o.district,o.division,o.building,CASE WHEN o.district_code<>'' THEN o.address_line END
 		FROM orders o WHERE `+where+` ORDER BY o.created_at DESC LIMIT 5000`, args...)
 	if err != nil {
 		oops(w, err)
@@ -163,7 +163,7 @@ func adminOrdersCSV(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", `attachment; filename="orders.csv"`)
 	w.Write([]byte("\xEF\xBB\xBF")) // lets Excel show Bangla correctly
 	c := csv.NewWriter(w)
-	c.Write([]string{"Order", "Date", "Status", "Name", "Phone", "Address", "Area", "Payment", "Transaction ID", "Items", "Subtotal", "Discount", "Delivery", "Total", "Coupon", "Courier", "Tracking", "Customer note", "Admin note", "Upazila / thana / city area", "District", "Division"})
+	c.Write([]string{"Order", "Date", "Status", "Name", "Phone", "Address", "Area", "Payment", "Transaction ID", "Items", "Subtotal", "Discount", "Delivery", "Total", "Coupon", "Courier", "Tracking", "Customer note", "Admin note", "Upazila / thana / city area", "District", "Division", "House / building / flat", "Street or village"})
 	c.WriteAll(lines)
 }
 

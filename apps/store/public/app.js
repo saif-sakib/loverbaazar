@@ -564,6 +564,8 @@
     const loadingStatus = $("[data-checkout-status]", loading);
     const retryLoading = $("[data-checkout-retry]", loading);
     const retrySecurity = $("[data-security-retry]", f);
+    const divisionOutput = $("[data-checkout-division]", f);
+    const buildingField = f.elements.namedItem("building");
     const settings = () => live || JSON.parse(f.dataset.live);
     let lines = [],
       total = 0,
@@ -608,6 +610,11 @@
       discount = Math.min(discount, data.sub);
       const goods = data.sub - discount;
       const pieces = lines.reduce((count, line) => count + line.qty, 0);
+      const division = f.district.selectedOptions[0]?.closest("optgroup")?.label || "";
+      if (divisionOutput && divisionOutput.textContent !== division) {
+        divisionOutput.hidden = !division;
+        divisionOutput.textContent = division;
+      }
       const outsideJashore = f.district.value && f.district.value !== "BD-22";
       const delivery = s.delivery
         .filter((zone) => !outsideJashore || zone.id !== "jashore")
@@ -743,10 +750,11 @@
         if (!f.name.value) f.name.value = u.name;
         if (!f.phone.value) f.phone.value = u.phone;
         const last = u.orders[0];
-        if (last && !details.disabled && ![f.district, f.locality, f.address].some(field => field.value)) {
+        if (last && !details.disabled && ![f.district, f.locality, f.address, buildingField].some(field => field?.value)) {
           f.district.value = last.district_code || "";
           f.locality.value = last.locality || "";
           f.address.value = last.address_line || last.address;
+          if (buildingField) buildingField.value = last.building || "";
           repaint();
         }
       })
@@ -774,6 +782,7 @@
       let request, sent = false;
       try {
         const d = Object.fromEntries(new FormData(f));
+        const building = d.building?.trim();
         request = pendingRequest || {
           items: lines.map((l) => ({ id: l.p.id, qty: l.qty })),
           name: d.name,
@@ -782,6 +791,7 @@
           district: d.district,
           locality: d.locality.trim(),
           address: d.address,
+          ...(building ? { building } : {}),
           area: d.area,
           payment: d.payment,
           txnid: d.txnid,
@@ -835,7 +845,8 @@
     return `<div class="panel order"><h3>${esc(o.number)}</h3>
       <ol class="steps">${steps.map((s, i) => `<li class="${i <= reached ? "on" : ""}"><b>${esc(STATUS[s] || s)}</b><small>${esc(when(s))}</small></li>`).join("")}</ol>
       ${o.courier ? `<p class="meta">Courier: ${esc(o.courier)}${o.tracking ? `, tracking number ${esc(o.tracking)}` : ""}</p>` : ""}
-      ${o.address ? `<p><strong>Delivery address</strong><br>${esc(o.address)}</p>` : ""}
+      ${o.address ? `<p class="order-address"><strong>Delivery address</strong><br>${esc((o.address_lines || [o.address]).join("\n"))}</p>` : ""}
+      ${o.note ? `<p class="order-address"><strong>Landmark or delivery instructions</strong><br>${esc(o.note)}</p>` : ""}
       ${(o.items || []).map((i) => `<div class="row"><span>${esc(i.name)} × ${i.qty}</span><b>${taka(i.price * i.qty)}</b></div>`).join("")}
       ${o.discount ? `<div class="row"><span>Discount</span><b>−${taka(o.discount)}</b></div>` : ""}
       <div class="row"><span>Delivery charge</span><b>${o.shipping ? taka(o.shipping) : "Free"}</b></div>

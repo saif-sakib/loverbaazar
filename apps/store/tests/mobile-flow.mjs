@@ -43,7 +43,9 @@ function inspectInvoice(pdf, multipage) {
   if (multipage) {
     assert.match(lastPage, /রাইস কুকার · Item 60/);
   } else {
-    assert.match(content, /House 12 <Unit B>, Example Road/);
+    assert.match(content, /House 12 <Unit B>/);
+    assert.match(content, /Example Road/);
+    assert.match(content, /Dhaka District, Dhaka Division/);
     assert.match(content, /Discount \(FIXTURE\)\s+−৳\s*50/);
     assert.match(content, /Transaction reference\s+FIXTURE-TXN-42/);
   }
@@ -185,6 +187,8 @@ try {
   await buyer.locator('[name="district"]').selectOption('BD-22');
   await buyer.locator('[name="locality"]').fill('যশোর সদর');
   await buyer.locator('[name="address"]').fill('Fixture address, Example Road');
+  await buyer.getByText('Add a landmark or delivery note', { exact: true }).click();
+  await buyer.locator('[name="note"]').fill('Near the bridge');
   const area = stock.settings.delivery[0];
   const cod = stock.settings.payments.find(p => p.enabled && !p.number);
   assert.ok(cod, 'Local fixture must have a non-prepaid method');
@@ -205,7 +209,10 @@ try {
   assert.equal(order.division, 'Khulna');
   assert.equal(order.locality, 'যশোর সদর');
   assert.equal(orders.sales, 0);
-  assert.match(await buyer.locator('[data-order] .order').textContent(), /যশোর সদর, Jashore District, Khulna Division/);
+  assert.deepEqual(order.address_lines, ['Fixture address, Example Road', 'যশোর সদর', 'Jashore District, Khulna Division']);
+  const deliveredTo = buyer.locator('[data-order] .order-address');
+  assert.match(await deliveredTo.first().innerText(), /যশোর সদর\nJashore District, Khulna Division/);
+  assert.match(await deliveredTo.last().innerText(), /Near the bridge/);
   await shot(buyer, 'receipt-375');
   const wrongPhone = await context.request.get(`/api/track?order=${number}&phone=01999999999`);
   assert.equal(wrongPhone.status(), 404);
@@ -220,7 +227,14 @@ try {
   await manage.click();
   const status = details.locator('[name="status"]');
   const saveOrder = details.getByRole('button', { name: 'Save order' });
-  assert.match(await details.textContent(), /যশোর সদর, Jashore District, Khulna Division/);
+  assert.match(await details.locator('.order-address').first().innerText(), /যশোর সদর\nJashore District, Khulna Division/);
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: url.origin });
+  await admin.bringToFront();
+  await details.getByRole('button', { name: 'Copy address' }).click();
+  await admin.waitForFunction(async () => (await navigator.clipboard.readText()).includes('Near the bridge'));
+  assert.deepEqual((await admin.evaluate(() => navigator.clipboard.readText())).split('\n'), [
+    order.name, order.phone, ...order.address_lines, 'Landmark or delivery instructions', order.note,
+  ]);
   assert.equal(await saveOrder.isEnabled(), false);
   await status.selectOption('confirmed');
   assert.equal((await request('GET', '/api/admin/orders')).orders.find(o => o.number === number).status, 'pending');
@@ -284,8 +298,9 @@ try {
   assert.ok(pay && outside, 'Fixture requires manual payment and a paid delivery zone');
   await buyer.locator('[name="district"]').selectOption('BD-13');
   await buyer.locator('[name="locality"]').fill('Mirpur');
-  await buyer.locator('[name="address"]').fill('House 12 <Unit B>, Example Road, near the community centre');
-  await buyer.getByText('Add email or delivery note', {exact:true}).click();
+  await buyer.locator('[name="address"]').fill('Example Road');
+  await buyer.locator('[name="building"]').fill('House 12 <Unit B>');
+  await buyer.getByText('Add a confirmation email', {exact:true}).click();
   await buyer.locator('[name="email"]').fill('private-fixture@example.invalid');
   await buyer.locator('[name="area"]').selectOption(outside.id);
   await buyer.locator('[name="payment"]').selectOption(pay.id);
@@ -321,12 +336,14 @@ try {
   assert.equal(saved[0].email, 'private-fixture@example.invalid');
   assert.equal(saved[0].district_code, 'BD-13');
   assert.equal(saved[0].locality, 'Mirpur');
+  assert.equal(saved[0].building, 'House 12 <Unit B>');
   await buyer.goto('/product/mobile-fixture-cooker/');
   await buyer.locator('[data-primary-buy]').click();
   await buyer.waitForURL('**/checkout/');
   await buyer.waitForFunction(() => document.querySelector('[name="district"]').value === 'BD-13');
   assert.equal(await buyer.locator('[name="locality"]').inputValue(), 'Mirpur');
   assert.equal(await buyer.locator('[name="address"]').inputValue(), saved[0].address_line);
+  assert.equal(await buyer.locator('[name="building"]').inputValue(), saved[0].building);
   await request('PUT', `/api/admin/orders/${paidOrder.number}`, {adminNote: 'Private staff fixture note'});
   // The deployed CSP blocks blob workers. Exercise the full branded download
   // under that policy even when the local asset server omits custom headers.
@@ -353,8 +370,7 @@ try {
   await invoiceButton.click();
   const invoice = admin.getByRole('dialog', {name: `Invoice ${paidOrder.number}`});
   await invoice.waitFor();
-  assert.match(await invoice.textContent(), /House 12 <Unit B>, Example Road/);
-  assert.match(await invoice.textContent(), /Mirpur, Dhaka District, Dhaka Division/);
+  assert.match(await invoice.locator('.invoice-customer').innerText(), /House 12 <Unit B>\nExample Road\nMirpur\nDhaka District, Dhaka Division/);
   assert.match(await invoice.locator('.invoice-total').textContent(), /Order total৳550/);
   assert.doesNotMatch(await invoice.textContent(), /private-fixture@example|Private staff fixture note/i);
   const retryPDF = invoice.getByRole('button', {name: 'Retry PDF'});

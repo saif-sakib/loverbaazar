@@ -148,12 +148,18 @@ test('guest checkout requires a district and locality and uses the applicable de
     return route.fulfill({ status: 400, json: { error: 'Test response' } });
   });
   await ready(page, '/checkout/');
-  const district = page.locator('[name="district"]');
-  const locality = page.locator('[name="locality"]');
+  const address = page.getByRole('region', { name: 'Delivery address' });
+  const district = address.locator('[name="district"]');
+  const division = address.locator('[data-checkout-division]');
+  const locality = address.locator('[name="locality"]');
   const area = page.locator('[name="area"]');
   const place = page.getByRole('button', { name: 'Place order' });
+  assert.deepEqual(await page.locator('[data-details-fields] h2').allTextContents(), [
+    'Contact details', 'Delivery address', 'Delivery fee and payment',
+  ]);
   assert.equal(await district.locator('optgroup').count(), 8);
   assert.equal(await district.locator('optgroup option').count(), 64);
+  assert.equal(await division.isVisible(), false);
   await area.selectOption('jashore');
   await page.locator('[name="name"]').fill('Test buyer');
   await page.locator('[name="phone"]').fill('01710000000');
@@ -163,6 +169,7 @@ test('guest checkout requires a district and locality and uses the applicable de
   assert.equal(await district.evaluate(el => el === document.activeElement && el.validity.valueMissing), true);
 
   await district.selectOption('BD-13');
+  await division.filter({ hasText: /^Dhaka Division · ঢাকা$/ }).waitFor();
   await page.waitForFunction(() => document.querySelector('[name="area"]').value === 'outside');
   assert.match(await district.locator(':checked').textContent(), /Dhaka.*ঢাকা/);
   assert.equal(await area.locator('[value="jashore"]').count(), 0);
@@ -175,6 +182,7 @@ test('guest checkout requires a district and locality and uses the applicable de
   await page.waitForFunction(() => document.querySelector('[data-err]').textContent === 'Test response');
   assert.equal(request.district, 'BD-13');
   assert.equal(request.locality, 'মিরপুর');
+  assert.equal(request.building, undefined);
   assert.equal(request.area, 'outside');
   assert.equal(request.expected, 1200);
 }, { cart: { 1: 1 }, live: { delivery: [
@@ -807,6 +815,7 @@ test('uncertain checkout retries keep one request key and unchanged details with
   const sent = [];
   await context.route('**/api/checkout', r => { sent.push(r.request().postDataJSON()); return r.abort('failed'); });
   await fillCheckout(page);
+  await page.locator('[name="building"]').fill('Unit 5');
   await page.locator('button[type="submit"]').click();
   await page.waitForFunction(() => document.querySelector('button[type="submit"]').textContent === 'Check order status');
   assert.match(await page.locator('[data-err]').textContent(), /Do not send payment again/);
@@ -817,6 +826,7 @@ test('uncertain checkout retries keep one request key and unchanged details with
   assert.equal(sent.length, 2);
   assert.deepEqual(sent[0], sent[1]);
   assert.equal(sent[0].phone, '01710000000');
+  assert.equal(sent[0].building, 'Unit 5');
 }, { cart: { 1: 1 } }));
 
 test('deterministic checkout errors preserve input and changed delivery details get a new key', () => shop(async (page, context) => {
@@ -921,7 +931,7 @@ test('phone checkout has unobstructed controls and reopens invalid optional deta
   const submit = page.getByRole('button', { name: 'Place order' });
   const box = await submit.boundingBox();
   assert.ok(box.height >= 44);
-  const extra = page.getByText('Add email or delivery note', { exact: true });
+  const extra = page.getByText('Add a confirmation email', { exact: true });
   const email = page.locator('[name="email"]');
   assert.equal(await email.isVisible(), false);
   await extra.click();

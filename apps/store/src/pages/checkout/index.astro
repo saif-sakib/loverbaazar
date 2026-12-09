@@ -49,62 +49,82 @@ const site = import.meta.env.PUBLIC_TURNSTILE_SITE;
         <div data-sum></div>
       </section>
       <fieldset class="panel" data-details-fields>
-        <legend class="sr-only">Delivery and payment details</legend>
-        <h2 class="checkout-heading">Delivery &amp; payment</h2>
-        <label class="field">
-          District <span lang="bn">জেলা</span>
-          <select name="district" required autocomplete="shipping address-level2">
-            <option value="">Choose your district</option>
-            {divisions.map((division) => (
-              <optgroup label={`${division.name} Division · ${division.bangla}`}>
-                {division.districts.map((district) => (
-                  <option value={district.code}>{district.name} · {district.bangla}</option>
+        <legend class="sr-only">Checkout details</legend>
+        <section class="checkout-group" aria-labelledby="checkout-contact-title">
+          <h2 class="checkout-heading" id="checkout-contact-title">Contact details</h2>
+          <div class="checkout-fields">
+            <label class="field">
+              Full name
+              <input name="name" required maxlength="100" autocomplete="shipping name" />
+            </label>
+            <label class="field">
+              Mobile number
+              <input name="phone" type="tel" required maxlength="30" inputmode="tel" placeholder="01XXXXXXXXX" autocomplete="shipping tel" aria-describedby="checkout-phone-help" />
+              <span class="field-help" id="checkout-phone-help">We’ll call this number to confirm your order.</span>
+            </label>
+          </div>
+          <details class="checkout-extra">
+            <summary>Add a confirmation email</summary>
+            <label class="field">
+              Email address
+              <input name="email" type="email" maxlength="100" autocomplete="shipping email" />
+            </label>
+          </details>
+        </section>
+        <section class="checkout-group" aria-labelledby="checkout-address-title">
+          <h2 class="checkout-heading" id="checkout-address-title">Delivery address</h2>
+          <div class="checkout-fields">
+            <div class="field">
+              <label for="checkout-district">District <span lang="bn">(জেলা)</span></label>
+              <select id="checkout-district" name="district" required autocomplete="shipping address-level2" aria-describedby="checkout-division">
+                <option value="">Choose your district</option>
+                {divisions.map((division) => (
+                  <optgroup label={`${division.name} Division · ${division.bangla}`}>
+                    {division.districts.map((district) => (
+                      <option value={district.code}>{district.name} · {district.bangla}</option>
+                    ))}
+                  </optgroup>
                 ))}
-              </optgroup>
-            ))}
-          </select>
-        </label>
-        <label class="field">
-          Delivery area<select name="area" required></select>
-        </label>
-        <p class="checkout-estimate" data-checkout-total role="status" hidden></p>
-        <p class="meta" data-eta hidden></p>
-        <label class="field">
-          Full name
-          <input name="name" required maxlength="100" autocomplete="name" />
-        </label>
-        <label class="field">
-          Mobile number
-          <input name="phone" type="tel" required maxlength="30" inputmode="tel" placeholder="01XXXXXXXXX" autocomplete="tel" aria-describedby="checkout-phone-help" />
-          <span class="field-help" id="checkout-phone-help">We’ll call this number to confirm your order.</span>
-        </label>
-        <label class="field">
-          Upazila, thana or city area
-          <input name="locality" required maxlength="100" autocomplete="shipping address-level3" />
-        </label>
-        <label class="field">
-          Street or village address<textarea name="address" rows="2" required minlength="5" maxlength="500" autocomplete="shipping street-address"
-            aria-describedby="checkout-address-help"></textarea>
-          <span class="field-help" id="checkout-address-help">Include your house or flat, road or village, and a nearby landmark if helpful.</span>
-        </label>
-        <label class="field">
-          Payment<select name="payment" aria-describedby="checkout-payment-help"></select>
-        </label>
-        <p class="note" id="checkout-payment-help" data-pay hidden aria-live="polite"></p>
-        <label class="field" data-txn hidden>
-          Transaction ID
-          <input name="txnid" maxlength="60" autocomplete="off" />
-        </label>
-        <details class="checkout-extra">
-          <summary>Add email or delivery note</summary>
+              </select>
+              <output class="field-help" id="checkout-division" for="checkout-district" data-checkout-division hidden></output>
+            </div>
+            <label class="field">
+              Upazila, thana or city area
+              <input name="locality" required maxlength="100" autocomplete="shipping address-level3" />
+            </label>
+          </div>
           <label class="field">
-            Confirmation email (optional)
-            <input name="email" type="email" maxlength="100" autocomplete="email" />
+            Road, neighborhood or village
+            <textarea name="address" rows="2" required minlength="5" maxlength="500" autocomplete="shipping address-line1"></textarea>
           </label>
           <label class="field">
-            Delivery note (optional)<textarea name="note" rows="2" maxlength="500"></textarea>
+            House, building or flat <span class="meta">(optional)</span>
+            <input name="building" maxlength="100" autocomplete="shipping address-line2" />
           </label>
-        </details>
+          <details class="checkout-extra">
+            <summary>Add a landmark or delivery note</summary>
+            <label class="field">
+              Landmark or delivery instructions
+              <textarea name="note" rows="2" maxlength="500"></textarea>
+            </label>
+          </details>
+        </section>
+        <section class="checkout-group" aria-labelledby="checkout-payment-title">
+          <h2 class="checkout-heading" id="checkout-payment-title">Delivery fee and payment</h2>
+          <label class="field">
+            Delivery area<select name="area" required></select>
+          </label>
+          <p class="checkout-estimate" data-checkout-total role="status" hidden></p>
+          <p class="meta" data-eta hidden></p>
+          <label class="field">
+            Payment<select name="payment" aria-describedby="checkout-payment-help"></select>
+          </label>
+          <p class="note" id="checkout-payment-help" data-pay hidden aria-live="polite"></p>
+          <label class="field" data-txn hidden>
+            Transaction ID
+            <input name="txnid" maxlength="60" autocomplete="off" />
+          </label>
+        </section>
       </fieldset>
       <aside class="panel checkout-actions" aria-label="Place your order">
         <details class="checkout-extra">

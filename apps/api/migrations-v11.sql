@@ -1,0 +1,1 @@
+ALTER TABLE orders ADD COLUMN building TEXT NOT NULL DEFAULT '';

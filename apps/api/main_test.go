@@ -670,7 +670,7 @@ func TestContent(t *testing.T) {
 
 func TestDashboardAndExports(t *testing.T) {
 	reset(t)
-	_, placed := call(t, nil, "POST", "/api/checkout", order(M{"name": "=cmd()"}, M{"id": 1, "qty": 1}), false)
+	_, placed := call(t, nil, "POST", "/api/checkout", order(M{"name": "=cmd()", "building": "Unit 4", "address": "Main Road"}, M{"id": 1, "qty": 1}), false)
 	code, d := call(t, nil, "GET", "/api/admin/dashboard", nil, true)
 	if code != 200 || d["todayOrders"] != float64(1) || d["todaySales"] != float64(0) || len(d["series"].([]any)) != 14 {
 		t.Fatalf("%d %v", code, d)
@@ -712,7 +712,8 @@ func TestDashboardAndExports(t *testing.T) {
 	var buf bytes.Buffer
 	buf.ReadFrom(res.Body)
 	if !strings.Contains(buf.String(), `'=cmd()`) || !strings.Contains(buf.String(), "Product 1 x1") ||
-		!strings.Contains(buf.String(), "Jashore District, Khulna Division") || !strings.Contains(buf.String(), "Jashore Sadar,Jashore,Khulna") {
+		!strings.Contains(buf.String(), "Unit 4, Main Road, Jashore Sadar, Jashore District, Khulna Division") ||
+		!strings.Contains(buf.String(), "Jashore Sadar,Jashore,Khulna,Unit 4,Main Road") {
 		t.Fatal(buf.String())
 	}
 	if _, err := db.Exec(bg, `INSERT INTO users(name,phone,password_hash) VALUES('A','01810000000','x')`); err != nil {

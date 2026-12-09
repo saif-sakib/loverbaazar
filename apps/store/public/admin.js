@@ -1224,6 +1224,7 @@
 
   const orderFilter = { q: "", status: "", from: "", to: "", page: 0 };
   const query = () => new URLSearchParams(Object.entries(orderFilter).filter(([, v]) => v !== "" && v !== 0)).toString();
+  const orderAddressLines = (order) => order.address_lines || [order.address || ""];
 
   const orders = run(async (statusArg) => {
     if (statusArg === "all") {
@@ -1294,8 +1295,11 @@
     </tr>
     <tr id="d-${esc(o.number)}" class="detail-row" hidden><td colspan="5">
       <div class="order-details">
-        <section><h3>Delivery address</h3><p>${esc(o.address)} (${esc(o.area)})${o.note ? `<br><b>Customer note:</b> ${esc(o.note)}` : ""}</p><button type="button" class="btn ghost small" data-copy="${esc(o.number)}">Copy address</button></section>
+        <section><h3>Delivery address</h3><p class="order-address">${esc(orderAddressLines(o).join("\n"))}</p>
+          ${o.note ? `<p class="order-address"><b>Landmark or delivery instructions</b><br>${esc(o.note)}</p>` : ""}
+          <button type="button" class="btn ghost small" data-copy="${esc(o.number)}">Copy address</button></section>
         <section><h3>Items &amp; payment</h3><p>${(o.items || []).map((i) => `${esc(i.name)} × ${i.qty}`).join("<br>")}
+          ${o.area ? `<br>Delivery area · ${esc(o.area)}` : ""}
           ${o.discount ? `<br>${money(o.discount)} off (${esc(o.coupon)})` : ""}
           ${o.txn_id ? `<br>Transaction reference: ${esc(o.txn_id)}` : ""}
           ${o.txn_id && o.status === "pending" ? '<strong class="order-payment-note">Verify this transaction in your payment account before confirming.</strong>' : ""}</p></section>
@@ -1385,7 +1389,7 @@
       b.onclick = async () => {
         const o = l.find((x) => x.number === b.dataset.copy);
         if (!o) return;
-        const text = `${o.name}\n${o.phone}\n${o.address} (${o.area})`;
+        const text = [o.name, o.phone, ...orderAddressLines(o), o.note && `Landmark or delivery instructions\n${o.note}`].filter(Boolean).join("\n");
         try {
           await navigator.clipboard.writeText(text);
           say(`Address copied for ${o.number}.`);
@@ -1413,7 +1417,7 @@
     const date = new Date(order.created_at).toLocaleDateString("en-GB", {
       timeZone: "Asia/Dhaka", day: "numeric", month: "short", year: "numeric",
     });
-    const address = [order.address, order.area && `(${order.area})`].filter(Boolean).join(" ");
+    const address = orderAddressLines(order).join("\n");
     const rows = (order.items || []).map(item => `<tr><td>${esc(item.name)}</td><td>${esc(item.qty)}</td><td>${money(item.price)}</td><td>${money(item.price * item.qty)}</td></tr>`);
     preview.innerHTML = `<header class="invoice-header">
       <div class="invoice-shop">
@@ -1426,11 +1430,12 @@
     </header>
     <div class="invoice-details">
       <section class="invoice-customer"><h3>Deliver to</h3>
-        <p><strong>${esc(order.name)}</strong><br>${esc(address)}<br>${esc(order.phone)}</p>
+        <p class="order-address"><strong>${esc(order.name)}</strong><br>${esc(address)}<br>${esc(order.phone)}</p>
       </section>
       <section><h3>Order details</h3><dl class="invoice-facts">
         <div><dt>Order status</dt><dd>${esc(statusLabel(order.status))}</dd></div>
         <div><dt>Payment method</dt><dd>${esc(order.payment)}</dd></div>
+        ${order.area ? `<div><dt>Delivery area</dt><dd>${esc(order.area)}</dd></div>` : ""}
         ${order.txn_id ? `<div><dt>Transaction reference</dt><dd>${esc(order.txn_id)}</dd></div>` : ""}
       </dl></section>
     </div>
