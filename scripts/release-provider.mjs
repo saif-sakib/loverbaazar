@@ -12,6 +12,98 @@ const run = promisify(execFile);
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const sha = /^[a-f0-9]{40}$/i;
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+const ansiPattern = /\x1b\[[0-9;]*[a-zA-Z]/g;
+const htmlPattern = /<(!doctype|html|head|body|title|script|style)\b|<\/[a-z][a-z0-9]*>/i;
+
+function defaultSecrets() {
+  return [
+    process.env.CLOUDFLARE_API_TOKEN,
+    process.env.CLOUDFLARE_ACCOUNT_ID,
+    process.env.RENDER_API_KEY,
+    process.env.BUILD_KEY,
+    process.env.PUBLISH_TOKEN,
+  ].filter(v => typeof v === "string" && v.length > 0);
+}
+
+function scrub(text, secrets = []) {
+  if (typeof text !== "string") return "";
+  let value = text.replace(ansiPattern, "");
+  const uniqueSecrets = [...new Set(secrets.filter(v => typeof v === "string" && v.length > 0))]
+    .sort((a, b) => b.length - a.length);
+  for (const secret of uniqueSecrets) {
+    value = value.replaceAll(secret, () => "<redacted>");
+  }
+  return value
+    .replace(/\/accounts\/[A-Za-z0-9_-]+/g, "/accounts/<redacted>")
+    .replace(/Bearer\s+\S+/gi, "Bearer <redacted>")
+    .replace(/https?:\/\/[^\s/@]+@[^\s]+/gi, "<redacted-url>")
+    .replace(/[A-Za-z0-9_]{32,}/g, "<redacted>")
+    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function describeProviderError(error, secrets = defaultSecrets()) {
+  if (!error || typeof error !== "object") return "unknown provider error";
+  if (error.cmd || typeof error.stderr === "string" || typeof error.stdout === "string") {
+    const parts = [];
+    if (error.killed && error.signal) parts.push(`signal ${error.signal}`);
+    else if (error.code !== undefined && error.code !== null) parts.push(`exit ${error.code}`);
+
+    const stderr = typeof error.stderr === "string" ? error.stderr : "";
+    const stdout = typeof error.stdout === "string" ? error.stdout : "";
+    const raw = `${stderr}\n${stdout}`.replace(ansiPattern, "");
+
+    const codes = [];
+    for (const match of raw.matchAll(/\[code:\s*(\d+)\]/gi)) {
+      if (!codes.includes(match[1])) codes.push(match[1]);
+      if (codes.length === 3) break;
+    }
+    if (codes.length) parts.push(`CF code ${codes.join(", ")}`);
+
+    const httpMatch = raw.match(/\b(?:GET|POST|PUT|PATCH|DELETE)\s+\S+\s*->\s*(\d{3}(?:\s+[A-Za-z][A-Za-z ]{0,30})?)/);
+    if (httpMatch) parts.push(`HTTP ${scrub(httpMatch[1], secrets)}`);
+
+    const rayMatch = raw.match(/Cloudflare Ray ID:\s*([A-Za-z0-9-]{8,40})/i);
+    if (rayMatch) parts.push(`Ray ID ${scrub(rayMatch[1], secrets)}`);
+
+    const lines = raw.split(/\r?\n/);
+    const errorIndex = lines.findIndex(line => /(?:\[ERROR\]|^\s*ERROR:)\s*(.+)/i.test(line));
+    if (errorIndex !== -1) {
+      const rawHeadline = lines[errorIndex].match(/(?:\[ERROR\]|^\s*ERROR:)\s*(.+)/i)[1];
+      const headline = htmlPattern.test(rawHeadline) ? "" : scrub(rawHeadline, secrets);
+      let detail = "";
+      for (let i = errorIndex + 1; i < lines.length; i++) {
+        const trimmed = lines[i].trim();
+        if (!trimmed) continue;
+        if (/^To learn more\b/i.test(trimmed)) continue;
+        if (/^Cloudflare Ray ID:/i.test(trimmed)) continue;
+        if (/^(?:GET|POST|PUT|PATCH|DELETE)\s+\S+\s*->/i.test(trimmed)) continue;
+        if (/^\s*at\s/.test(lines[i])) continue;
+        if (/Logs were written to\b/i.test(trimmed)) continue;
+        if (htmlPattern.test(trimmed)) continue;
+        const scrubbed = scrub(trimmed, secrets);
+        if (!scrubbed) continue;
+        detail = scrubbed;
+        break;
+      }
+      const summary = (headline && detail ? `${headline} — ${detail}` : headline || detail).slice(0, 240);
+      if (summary) parts.push(summary);
+    }
+    return parts.length ? parts.join("; ") : "provider command failed";
+  }
+
+  if (error.name === "Error" && typeof error.message === "string" && error.message.trim()) {
+    if (htmlPattern.test(error.message)) return "provider returned HTML error";
+    const cleaned = scrub(error.message, secrets).slice(0, 240);
+    return cleaned || "provider error";
+  }
+
+  const label = typeof error.name === "string" && /^[A-Za-z0-9_]{1,40}$/.test(error.name) ? error.name : "Error";
+  const rawCode = error.code ?? error.cause?.code;
+  const safeCode = typeof rawCode === "string" && /^[A-Za-z0-9_.-]{1,40}$/.test(rawCode) ? rawCode : "";
+  return safeCode ? `${label} (${safeCode})` : label;
+}
 
 async function json(url, options = {}, fetchImpl = fetch) {
   const response = await fetchImpl(url, { redirect: "error", cache: "no-store", signal: AbortSignal.timeout(12000), ...options, headers: {"User-Agent":"loverbaazar-release/1.0", ...(options.headers ?? {})} });
@@ -78,12 +170,47 @@ export async function fingerprint(folder) {
   return hash.digest("hex");
 }
 
-export async function promote({ previous, candidate, current, deploy, rollback, verify }) {
+export async function promote({
+  previous, candidate, current, deploy, rollback, verify,
+  deployAttempts = 3, deployDelayMS = 3000, pause = sleep, report = () => {},
+}) {
   if (await current() !== previous) throw new Error("Cloudflare deployment changed while the candidate was building");
+  let deployed = false;
+  for (let attempt = 1; attempt <= deployAttempts; attempt++) {
+    if (attempt > 1) {
+      const activeBeforeRetry = await current();
+      if (activeBeforeRetry === candidate) {
+        report("Cloudflare now reports the candidate version is active; proceeding to live verification.");
+        deployed = true;
+        break;
+      }
+      if (activeBeforeRetry !== previous) {
+        throw new Error("Cloudflare promotion was not confirmed. Check deployment history.");
+      }
+    }
+    try {
+      await deploy(candidate);
+      deployed = true;
+      break;
+    } catch (error) {
+      report(`Cloudflare deploy attempt ${attempt}/${deployAttempts} failed: ${describeProviderError(error)}`);
+      const active = await current();
+      if (active === candidate) {
+        report("Cloudflare reports the candidate version is active despite the deploy error; proceeding to live verification.");
+        deployed = true;
+        break;
+      }
+      if (active !== previous) {
+        throw new Error("Cloudflare promotion was not confirmed. Check deployment history.");
+      }
+      if (attempt < deployAttempts) await pause(deployDelayMS * attempt);
+    }
+  }
+  if (!deployed) throw new Error("Cloudflare promotion was not confirmed. Check deployment history.");
   try {
-    await deploy(candidate);
     await verify();
-  } catch {
+  } catch (error) {
+    report(`Candidate verification failed: ${describeProviderError(error)}`);
     if (await current() === candidate) {
       await rollback(previous);
       if (await current() !== previous) throw new Error("Cloudflare rollback was not confirmed");
@@ -102,9 +229,26 @@ export function versionFromDeployments(deployments) {
   return deployed[0].version_id;
 }
 
+export async function readCurrentVersion(
+  list = async () => JSON.parse((await wrangler(["deployments", "list", "--json"])).stdout),
+  { attempts = 3, delayMS = 2000, pause = sleep, report = () => {} } = {},
+) {
+  let deployments;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      deployments = await list();
+      break;
+    } catch (error) {
+      report(`Cloudflare deployments lookup attempt ${attempt}/${attempts} failed: ${describeProviderError(error)}`);
+      if (attempt >= attempts) throw error;
+      await pause(delayMS * attempt);
+    }
+  }
+  return versionFromDeployments(deployments);
+}
+
 async function currentVersion() {
-  const { stdout } = await wrangler(["deployments", "list", "--json"]);
-  return versionFromDeployments(JSON.parse(stdout));
+  return readCurrentVersion(undefined, { report: console.log });
 }
 
 async function main() {
@@ -159,6 +303,7 @@ async function main() {
           deploy: id => wrangler(["versions", "deploy", `${id}@100`, "--yes"]),
           rollback: id => wrangler(["rollback", id, "--yes", "--message", "Candidate verification failed"]),
           verify: () => verifyDeployment({storeURL:store,id:metadata.id,commit,artifact:metadata.artifact,report:console.log}),
+          report: console.log,
         });
         console.log(`Release ${metadata.id}, revision ${metadata.revision}, artifact SHA-256 ${metadata.artifact}, Worker ${candidate} (previous ${previous})`);
       } finally {
@@ -175,7 +320,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   try { await main(); }
   catch (error) {
     // Child-process errors can include command arguments or unexpectedly verbose provider output.
-    console.error(error.cmd || error.name !== "Error" ? "Release stage failed. Inspect the provider deployment history." : error.message);
+    console.error(error?.cmd || error?.name !== "Error"
+      ? `Release stage failed (${describeProviderError(error)}). Inspect the provider deployment history.`
+      : error.message);
     process.exitCode = 1;
   }
 }
