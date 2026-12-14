@@ -1007,3 +1007,14 @@ Production and preview builds, the API race suite, 64 storefront tests and 19 ac
 **Local verification, 9 December 2026.** Firefox reproduced the close-on-release behavior in checkout, Shop and Admin before the fix. Chromium and Firefox verified a completed click opens the district, delivery and payment lists, Shop sorting, and Admin navigation, order status, product, category, coupon, homepage and offer controls. Headed Firefox with a desktop window manager confirmed a separate mouse click picks the Admin order filter. The Go race suite, production and preview builds, 66 UI tests, 21 accessibility scans and disposable checkout passed.
 
 **Release verification.** After the coordinated release, click and release the checkout district picker and an Admin order status or product filter. Verify that each menu stays open and accepts a separate click on an option.
+
+### Task 81 — Make buying guides easier to find and keep ads unobtrusive
+
+**Status** In progress. Production release, Admin Publish and measurement are pending.
+
+- Update the existing rice cooker, induction versus infrared and pressure cooker guides with buying decisions and short Bangla summaries. Link published canonical guides from the homepage, related categories and products. Use the same canonical articles in the blog and RSS.
+- Serve one reserved, labeled display unit per eligible guide or product page when the reader approaches it. Keep the blog index, short legacy posts and checkout free of ad requests.
+- The live baseline on 14 December 2026 listed 420 sitemap URLs and six articles. The blog index and the short Pureit post loaded Google’s ad script from the head. The root `ads.txt` authorized the existing publisher. [Buying guides](https://loverbaazar.com/blog/) · [Sitemap](https://loverbaazar.com/sitemap-index.xml)
+- Use the [release and reporting steps](seo-performance.md#buying-guides-and-adsense) to check phone placement and compare search clicks, estimated ad earnings and orders.
+
+**Local verification, 14 December 2026.** Production and preview builds, 66 storefront tests, 23 accessibility scans, the Go race suite and the disposable checkout and publication flow passed. Chromium and Firefox checked the guide-to-catalog path at eight widths from 320 to 1440 px and at 320 px with JavaScript disabled. The simulated ad provider confirmed deferred requests, reserved banner sizes and collapse for blocked or empty ads. The six pages in the throttled phone fixture met their transfer budgets.

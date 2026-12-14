@@ -683,37 +683,13 @@ textarea:focus {
   margin: 0 auto 22px;
   max-width: 44ch;
 }
-.posts {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 16px;
-}
-.posts a {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 24px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  transition:
-    transform var(--ease),
-    box-shadow var(--ease);
-}
-.posts a:hover {
-  transform: translateY(-3px);
-  box-shadow: var(--shadow);
-}
-.posts small {
-  color: var(--mute);
-}
-.posts b {
-  font-size: 18px;
-  line-height: 1.3;
-}
-.posts span {
-  color: var(--mute);
-  font-size: 14px;
+.guide-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch);
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .prose h2 {
   font-size: 22px;
@@ -1310,7 +1286,6 @@ button, a, input, select, textarea { touch-action: manipulation; }
   .sec h2 { font-size: 22px; }
   .line { grid-template-columns: 48px minmax(0, 1fr) 60px; gap: 8px; font-size: 13px; }
   .line input { width: 60px; }
-  .posts { grid-template-columns: minmax(0, 1fr); }
 }
 
 

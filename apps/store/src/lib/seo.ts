@@ -76,6 +76,10 @@ export function recordSEO(record: any, fallback: string) {
   };
 }
 
+export function isIndexableAt(seo: ReturnType<typeof recordSEO>, path: string) {
+  return !seo.noindex && (!seo.canonical || seo.canonical === siteUrl(path));
+}
+
 export function gtinOf(record: any) {
   const id = String(record.gtin ?? "");
   if (!/^(\d{8}|\d{12,14})$/.test(id) || /^0+$/.test(id)) return undefined;

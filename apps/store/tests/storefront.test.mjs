@@ -1355,7 +1355,12 @@ test('search-index failure in Recently Viewed on front page does not trigger sto
   assert.equal(await page.locator('[data-stock-notice]').count(), 0);
 }));
 
-test('ads.js initializes slots lazily, collapses unfilled slots, and avoids horizontal overflow', () => shop(async page => {
+test('ads.js initializes the ad lazily, collapses an unfilled slot, and avoids horizontal overflow', () => shop(async (page, context) => {
+  let requests = 0;
+  await context.route('https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=*', route => {
+    requests++;
+    return route.fulfill({ contentType: 'text/javascript', body: 'window.adsbygoogle = [];' });
+  });
   await ready(page, '/');
   await page.evaluate(() => {
     const main = document.querySelector('main');
@@ -1363,12 +1368,15 @@ test('ads.js initializes slots lazily, collapses unfilled slots, and avoids hori
     aside.className = 'ad-slot';
     aside.setAttribute('aria-label', 'Advertisement');
     aside.dataset.adSlotWrap = '';
-    aside.innerHTML = '<span class="ad-slot-label">Advertisement</span><div class="ad-slot-frame"><ins class="adsbygoogle" style="display:block;width:100%"></ins></div>';
+    aside.style.marginTop = '1200px';
+    aside.innerHTML = '<span class="ad-slot-label">Advertisement</span><ins class="adsbygoogle" style="display:block" data-ad-client="ca-pub-1234567890123456" data-ad-slot="1234567890"></ins>';
     main.append(aside);
   });
   await page.addScriptTag({ url: '/ads.js' });
+  assert.equal(requests, 0);
   await page.locator('[data-ad-slot-wrap]').scrollIntoViewIfNeeded();
   await page.waitForFunction(() => Array.isArray(window.adsbygoogle) && window.adsbygoogle.length === 1);
+  assert.equal(requests, 1);
   for (const width of [320, 375, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `Ad slot overflowed at ${width}px`);

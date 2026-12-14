@@ -1,24 +1,37 @@
 ---
 import Base from "../../layouts/Base.astro";
-import AdSlot from "../../components/AdSlot.astro";
-import { posts, spacedSiteName } from "../../lib/shop";
-const when = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+import GuideCards from "../../components/GuideCards.astro";
+import { buyingGuides, publishedArticles } from "../../lib/guides";
+import { jsonLd } from "../../lib/seo";
+import { siteUrl } from "../../lib/shop";
+
+const articles = [...buyingGuides, ...publishedArticles.filter(article => !buyingGuides.includes(article))];
+const description = "Compare rice cookers, cookware, cooktops and furniture for your home in Bangladesh. Find practical buying advice and check current models and prices.";
+const collection = {
+  "@context": "https://schema.org",
+  "@type": "CollectionPage",
+  name: "Buying guides",
+  description,
+  url: siteUrl("/blog/"),
+  mainEntity: {
+    "@type": "ItemList",
+    itemListElement: articles.map(({ post, path }, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name: post.title,
+      url: siteUrl(path),
+    })),
+  },
+};
 ---
 
-<Base title="Home Appliance Buying & Price Guides in Bangladesh" description={`Buying guides, price comparisons, and appliance tips in Bangladesh from ${spacedSiteName}.`} allowAds>
+<Base title="Home Appliance & Furniture Buying Guides in Bangladesh" description={description}>
+  {articles.length > 0 && <script slot="head" type="application/ld+json" set:html={jsonLd(collection)} />}
   <div class="wrap">
     <div class="pagehead">
-      <h1 class="title">Blog</h1>
+      <h1>Buying guides</h1>
+      <p>{description}</p>
     </div>
-    <section class="posts">
-      {posts.map((p) => (
-        <a href={`/${p.slug}/`}>
-          <small>{when(p.date)}</small>
-          <b>{p.title}</b>
-          <span>{p.excerpt}</span>
-        </a>
-      ))}
-    </section>
-    <AdSlot />
+    {articles.length ? <GuideCards articles={articles} /> : <a class="link" href="/shop/">Browse appliances and furniture</a>}
   </div>
 </Base>

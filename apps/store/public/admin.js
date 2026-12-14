@@ -2180,7 +2180,7 @@
       const hint =
         kind === "page"
           ? "Pages live at /<address>/ (such as /about-us/). Writing {phone}, {email} or {name} automatically inserts your Shop details."
-          : "Posts appear on /blog/ (newest first) and at /<address>/.";
+          : "Posts appear on /blog/ and at /<address>/. Buying guides appear first.";
       view().innerHTML = `<div class="toolbar"><button class="btn" id="newdoc">Add ${word}</button><span class="toolbar-count"><b>${l.length}</b> ${word}s · Changes go live after Publish</span></div>
         <div class="summary-bar"><span>${esc(hint)}</span><span>Click any title or Edit to update content.</span></div>
         <div class="scroll"><table class="tbl"><tr><th>Title</th><th>Address</th><th></th></tr>
@@ -2209,7 +2209,7 @@
         ${secHead(`${isNew ? "Add" : "Edit"} ${word}`, desc, where, "pub")}
         ${field("Title", "title", d.title, "required", "text", kind === "page" ? "Page heading and footer link label." : "Article headline.")}
         ${isNew ? field("Web address (URL slug)", "slug", "", "required", "text", "Filled automatically from the title. Cannot be changed later.") : `<p class="meta"><b>Web address:</b> <code class="code-pill">/${esc(d.slug)}/</code></p>`}
-        ${kind === "post" ? field("Publish date", "date", d.date, "", "date", "Posts are ordered newest first.") + field("Short summary", "excerpt", d.excerpt, "maxlength=180", "text", "Shown below the title on /blog/ and in Google search results.") : ""}
+        ${kind === "post" ? field("Publish date", "date", d.date, "", "date", "Shown on the article and used to order the RSS feed.") + field("Short summary", "excerpt", d.excerpt, "maxlength=180", "text", "Shown on /blog/ and used as the default search description.") : ""}
         <div class="field"><span class="flabel">Content</span><div id="body"></div></div>
         ${seoFields(d.seo)}
         ${toggle("Draft (keep hidden)", "draft", d.draft, "Hidden from customers even after Publish until unchecked.")}

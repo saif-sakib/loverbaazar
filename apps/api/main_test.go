@@ -935,6 +935,10 @@ func TestSEOCategoryGuidesKeepOwnerEdits(t *testing.T) {
 	if _, err := db.Exec(bg, `INSERT INTO content(kind,slug,data) VALUES('cat','rice-cooker','{"slug":"rice-cooker","name":"Rice Cooker","path":"rice-cooker"}'),('cat','chair','{"slug":"chair","name":"Chair","path":"chair","html":"<p>Owner chair guide</p>"}')`); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := db.Exec(bg, `INSERT INTO content(kind,slug,data) VALUES
+		('post','difference-between-infrared-induction-cookware','{"html":"<p>The main difference between infrared and induction cookers is how they make heat.</p><p>Owner’s update.</p>"}')`); err != nil {
+		t.Fatal(err)
+	}
 	if err := applyContentUpdates(bg); err != nil {
 		t.Fatal(err)
 	}
@@ -954,8 +958,16 @@ func TestSEOCategoryGuidesKeepOwnerEdits(t *testing.T) {
 	if err := db.QueryRow(bg, `SELECT data->>'title', data->>'html' FROM content WHERE kind='post' AND slug='rice-cooker-buying-guide-bangladesh'`).Scan(&postTitle, &postHTML); err != nil {
 		t.Fatal(err)
 	}
-	if postTitle != "Rice Cooker Buying & Price Guide in Bangladesh" || !strings.Contains(postHTML, `/product-category/rice-cooker/`) {
+	if postTitle != "Rice Cooker Buying & Price Guide in Bangladesh" ||
+		!strings.Contains(postHTML, `/product-category/rice-cooker/`) ||
+		!strings.Contains(postHTML, "How to choose between a 1.8L and a 2.8L rice cooker") {
 		t.Errorf("buying guide post unexpected: %q %q", postTitle, postHTML)
+	}
+	if err := db.QueryRow(bg, `SELECT data->>'html' FROM content WHERE kind='post' AND slug='difference-between-infrared-induction-cookware'`).Scan(&postHTML); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(postHTML, "Owner’s update.") {
+		t.Errorf("owner's guide rewrite was overwritten: %q", postHTML)
 	}
 	if _, err := db.Exec(bg, `UPDATE content SET data=jsonb_set(data,'{html}','"Owner updated later"') WHERE kind='cat' AND slug='rice-cooker'`); err != nil {
 		t.Fatal(err)

@@ -11,10 +11,12 @@ import {
 } from "../../lib/seo";
 import Base from "../../layouts/Base.astro";
 import Grid from "../../components/Grid.astro";
+import { guidesForCategories } from "../../lib/guides";
 import { attributeValues, catUrl, cats, fileSlug, inCat, languageOf, LIVE, MENU, SITE, siteUrl, spacedSiteName, taka } from "../../lib/shop";
 export const getStaticPaths = () => cats.map((c) => ({ params: { path: fileSlug(c.path) }, props: { c } }));
 const { c } = Astro.props;
 const items = inCat(c.slug);
+const [buyingGuide] = guidesForCategories([c.slug]);
 const heading = categoryHeading(c.name, c.slug, items.length);
 const bounds = priceBounds(items);
 const brands = [...new Set(items.flatMap((p: any) => attributeValues(p, "brand")))].sort((a: string, b: string) => a.localeCompare(b));
@@ -109,6 +111,7 @@ const collection = items.length > 0
           {deliverySummary}
         </p>
       )}
+      {buyingGuide && <a class="guide-link" href={buyingGuide.path} lang={languageOf(buyingGuide.post.title)}>{buyingGuide.post.title}</a>}
       {subcategories.length > 0 && (
         <nav class="cat-pills" aria-label={`Subcategories of ${c.name}`}>
           {subcategories.map((sub: any) => (

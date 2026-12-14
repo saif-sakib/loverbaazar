@@ -77,7 +77,7 @@ func cleanHTML(raw string) string {
 			} else {
 				var attrs []html.Attribute
 				for _, a := range c.Attr {
-					if a.Key == "href" && safeLink(a.Val) || a.Key == "src" && safeURL(a.Val) || a.Key == "alt" || a.Key == "title" {
+					if a.Key == "href" && safeLink(a.Val) || a.Key == "src" && safeURL(a.Val) || a.Key == "alt" || a.Key == "title" || a.Key == "lang" {
 						attrs = append(attrs, a)
 					}
 				}

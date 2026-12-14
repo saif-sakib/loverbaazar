@@ -25,6 +25,13 @@ const productURL = `https://loverbaazar.com/product/${encodeURIComponent(product
 const noindex = { slug: "seo-hidden-fixture", title: "Indexing fixture", html: "<p>One paragraph.</p>", seo: { robots: ["noindex"] } };
 const duplicate = { slug: "seo-duplicate-fixture", title: "Duplicate fixture", html: "<p>One paragraph.</p>", seo: { canonical_url: "/" } };
 store.pages.push(noindex, duplicate, { slug: "seo-draft-fixture", title: "Draft fixture", html: "<p>Private</p>", draft: true });
+const riceGuide = "rice-cooker-buying-guide-bangladesh";
+const hiddenPost = { date: "2026-12-14", html: "<p>One paragraph.</p>" };
+store.posts.push(
+  { ...hiddenPost, slug: "hidden-blog-fixture", title: "Hidden blog fixture", seo: { robots: ["noindex"] } },
+  { ...hiddenPost, slug: "duplicate-blog-fixture", title: "Duplicate blog fixture", seo: { canonical_url: `/${riceGuide}/` } },
+  { ...hiddenPost, slug: "draft-blog-fixture", title: "Draft blog fixture", draft: true },
+);
 if (!store.cats.some(c => c.slug === "rice-cooker")) store.cats.push({ slug: "rice-cooker", name: "Rice Cooker", path: "rice-cooker" });
 if (!store.cats.some(c => c.slug === "latest-product")) store.cats.push({ slug: "latest-product", name: "Latest Products", path: "latest-product" });
 if (!store.tags.some(t => t.slug === "thin-fixture-tag")) store.tags.push({ slug: "thin-fixture-tag", name: "Thin Fixture Tag" });
@@ -62,7 +69,7 @@ const server = createServer((request, response) => {
 });
 await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const run = promisify(execFile);
-const build = async (environment, dir, productSlot = "0987654321") => {
+const build = async (environment, dir, { productSlot = "0987654321", contentSlot = "1234567890" } = {}) => {
   const env = { ...process.env, BUILD_ENV: environment, BUILD_ID: "fixture", BUILD_KEY: buildKey,
     GITHUB_SHA: "f".repeat(40),
     SITE_ORIGIN: "https://loverbaazar.com", NO_COLOR: "1", PUBLIC_TURNSTILE_SITE: "test-site-key",
@@ -71,7 +78,7 @@ const build = async (environment, dir, productSlot = "0987654321") => {
     BING_SITE_VERIFICATION: "0123456789ABCDEF0123456789ABCDEF",
     GOOGLE_SITE_VERIFICATION: "fixture_google_verify_token_12345",
     CLOUDFLARE_WEB_ANALYTICS_TOKEN: "0123456789abcdef0123456789abcdef",
-    ADSENSE_SLOT_CONTENT: "1234567890",
+    ADSENSE_SLOT_CONTENT: contentSlot,
     ADSENSE_SLOT_PRODUCT: productSlot };
   try {
     await run(process.execPath, ["node_modules/.bin/astro", "build", "--outDir", join(work, dir)], { cwd: assets, env, maxBuffer: 3_000_000 });
@@ -83,10 +90,10 @@ const read = (dir, path) => readFile(join(work, dir, path), "utf8");
 const entities = html => [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)]
   .map(match => JSON.parse(match[1]));
 
-async function verifyProductAd(html, csp) {
+async function verifyDeferredAd(path, html, csp) {
   const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}) });
   try {
-    const path = `/product/${riceCookerFixture.slug}/`;
+    const productPage = path.startsWith("/product/");
     const page = await browser.newPage({ viewport: { width: 320, height: 812 } });
     let requests = 0;
     let blocked = false;
@@ -105,7 +112,9 @@ async function verifyProductAd(html, csp) {
     await page.route("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=*", route => {
       requests++;
       if (blocked) return route.abort();
-      return route.fulfill({ contentType: "text/javascript", body: `document.querySelector("ins.adsbygoogle").dataset.adStatus = "filled";` });
+      return route.fulfill({ contentType: "text/javascript", body: `window.adsbygoogle = { push() {
+        document.querySelector("ins.adsbygoogle").dataset.adStatus = "filled";
+      } };` });
     });
 
     await page.goto(new URL(path, fixture).href);
@@ -122,7 +131,7 @@ async function verifyProductAd(html, csp) {
       assert.deepEqual([box.width, box.height], expected, `Ad size at ${width}px`);
       assert.ok(box.x >= 0 && box.x + box.width <= width, `Ad fits at ${width}px`);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, `No horizontal overflow at ${width}px`);
-      if (width < 860) {
+      if (productPage && width < 860) {
         const buy = page.locator("[data-buybar] [data-buy]");
         await buy.click({ trial: true, timeout: 5000 });
         assert.ok(box.y + box.height < (await buy.boundingBox()).y, `Mobile Buy now stays clear at ${width}px`);
@@ -136,7 +145,7 @@ async function verifyProductAd(html, csp) {
     blocked = true;
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto(new URL(path, fixture).href);
-    assert.equal(requests, 1, "AdSense loaded at the top of a fresh product view");
+    assert.equal(requests, 1, "AdSense loaded at the top of a fresh page view");
     await slot.evaluate(element => element.scrollIntoView({ block: "center" }));
     await slot.waitFor({ state: "hidden", timeout: 5000 });
     assert.equal(requests, 2, "The blocked ad attempt should occur once");
@@ -177,14 +186,33 @@ try {
   assert.ok(manifest.icons.some(icon => icon.sizes === "192x192") && manifest.icons.some(icon => icon.sizes === "512x512"));
   assert.equal(await read("production", "0123456789abcdef0123456789abcdef.txt"), "0123456789abcdef0123456789abcdef");
   assert.equal(await read("production", "ads.txt"), "google.com, pub-2212378495306002, DIRECT, f08c47fec0942fa0\n");
-  for (const adRoute of ["blog/index.html", `${store.posts[0].slug}/index.html`]) {
-    const adHTML = await read("production", adRoute);
-    assert.match(adHTML, /<meta name="google-adsense-account" content="ca-pub-2212378495306002">/, `${adRoute} missing AdSense meta`);
-    assert.match(adHTML, /src="https:\/\/pagead2\.googlesyndication\.com\/pagead\/js\/adsbygoogle\.js\?client=ca-pub-2212378495306002"/, `${adRoute} missing AdSense script`);
-    assert.match(adHTML, /<script src="\/ads\.js" defer fetchpriority="low"><\/script>/, `${adRoute} missing ads.js loader`);
-    assert.match(adHTML, /<aside class="ad-slot"[^>]*data-ad-slot-wrap[^>]*>[\s\S]*Advertisement[\s\S]*data-ad-format="horizontal"/, `${adRoute} missing horizontal AdSlot`);
-  }
-  for (const path of ["index.html", "shop/index.html", "offers/index.html", "online-shopping-jashore/index.html", "product-category/rice-cooker/index.html"]) {
+  assert.match(home, /<meta name="google-adsense-account" content="ca-pub-2212378495306002">/);
+  assert.ok(home.includes(`href="/${riceGuide}/"`), "Homepage should feature the rice cooker guide");
+  assert.doesNotMatch(home, /googlesyndication\.com|data-ad-slot-wrap|src="\/ads\.js/);
+  const blog = await read("production", "blog/index.html");
+  const blogFeed = await read("production", "blog/feed.xml");
+  assert.match(blog, /<h1>Buying guides<\/h1>/);
+  assert.ok(blog.includes(`href="/${riceGuide}/"`));
+  assert.ok(blogFeed.includes(`https://loverbaazar.com/${riceGuide}/`));
+  const listing = entities(blog).find(item => item["@type"] === "CollectionPage")?.mainEntity.itemListElement;
+  assert.ok(listing?.some(item => item.url === `https://loverbaazar.com/${riceGuide}/`));
+  assert.doesNotMatch(blog + blogFeed, /(?:hidden|duplicate|draft)-blog-fixture/);
+  await assert.rejects(read("production", "draft-blog-fixture/index.html"), { code: "ENOENT" });
+  const guide = await read("production", `${riceGuide}/index.html`);
+  assert.match(guide, /How to choose between a 1\.8L and a 2\.8L rice cooker/);
+  assert.match(guide, /<p lang="bn-BD">/);
+  assert.match(guide, /href="\/product-category\/rice-cooker\/"/);
+  assert.match(guide, /<\/article>[\s\S]*<aside class="ad-slot"[^>]*data-ad-slot-wrap[\s\S]*More buying guides/);
+  assert.equal(guide.match(/data-ad-slot-wrap(?=[\s=>])/g)?.length, 1);
+  assert.match(guide, /data-ad-slot="1234567890"/);
+  assert.match(guide, /<script src="\/ads\.js\?v=f{40}" defer fetchpriority="low"><\/script>/);
+  assert.doesNotMatch(guide, /googlesyndication\.com|google-adsense-account/);
+  const article = entities(guide).find(item => item["@type"] === "BlogPosting");
+  assert.equal(article.mainEntityOfPage, `https://loverbaazar.com/${riceGuide}/`);
+  assert.equal(article.datePublished, "2026-11-19");
+  assert.equal(article.dateModified, "2026-12-14");
+  assert.match(article.image, /^https:\/\//);
+  for (const path of ["blog/index.html", "pureit-water-filter/index.html", "hidden-blog-fixture/index.html", "duplicate-blog-fixture/index.html", "shop/index.html", "offers/index.html", "online-shopping-jashore/index.html", "product-category/rice-cooker/index.html"]) {
     const shoppingHTML = await read("production", path);
     assert.doesNotMatch(shoppingHTML, /googlesyndication\.com|google-adsense-account|data-ad-slot-wrap|src="\/ads\.js"/, `${path} loaded ads`);
   }
@@ -245,6 +273,8 @@ try {
   assert.doesNotMatch(page, /data-photo-step/);
   const sitemap = await read("production", "sitemap-0.xml");
   assert.equal(sitemap.match(/<loc>https:\/\/loverbaazar.com\/<\/loc>/g)?.length, 1);
+  assert.ok(sitemap.includes(`https://loverbaazar.com/${riceGuide}/`));
+  assert.doesNotMatch(sitemap, /(?:hidden|duplicate|draft)-blog-fixture/);
   assert.ok(sitemap.includes(productURL));
   assert.ok(sitemap.includes("https://loverbaazar.com/offers/"));
   assert.match(home, /<a href="\/offers\/" data-offers-link>Offers<\/a>/);
@@ -255,6 +285,7 @@ try {
   assert.doesNotMatch(hiddenFixtureHTML, /rel="preconnect" href="https:\/\/res\.cloudinary\.com"/);
   await assert.rejects(read("production", "seo-draft-fixture/index.html"), { code: "ENOENT" });
   const riceCat = await read("production", "product-category/rice-cooker/index.html");
+  assert.match(riceCat, new RegExp(`<a class="guide-link" href="/${riceGuide}/"`));
   assert.match(riceCat, /<title>Rice Cooker Price in Bangladesh \| Lover Baazar<\/title>/);
   assert.match(riceCat, /<h1[^>]*>Rice Cooker Price in Bangladesh<\/h1>/);
   assert.match(riceCat, /<meta name="description" content="Compare \d+ Rice Cooker prices in Bangladesh [^"]*৳[^"]*Lover Baazar/);
@@ -264,9 +295,10 @@ try {
   assert.match(riceCat, /Rice Cooker Price List in Bangladesh/);
   assert.match(riceCat, /<table class="price-table">[\s\S]*Fixture Kiam Rice Cooker 1\.8L/);
   const rcPage = await read("production", "product/fixture-rice-cooker-18l/index.html");
+  assert.match(rcPage, new RegExp(`<a class="guide-link" href="/${riceGuide}/"`));
   assert.equal(rcPage.match(/data-ad-slot-wrap(?=[\s=>])/g)?.length, 1);
-  assert.match(rcPage, /You may also like[\s\S]*<aside class="ad-slot ad-slot-product"[^>]*data-ad-defer-script/);
-  assert.match(rcPage, /<ins class="adsbygoogle lb_product_ad"[^>]*data-ad-slot="0987654321">/);
+  assert.match(rcPage, /You may also like[\s\S]*<aside class="ad-slot"[^>]*data-ad-slot-wrap/);
+  assert.match(rcPage, /<ins class="adsbygoogle"[^>]*data-ad-slot="0987654321">/);
   assert.match(rcPage, /<script src="\/ads\.js\?v=f{40}" defer fetchpriority="low"><\/script>/);
   assert.doesNotMatch(rcPage, /googlesyndication\.com|google-adsense-account|data-full-width-responsive/);
   assert.match(rcPage, /src="https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js"[^>]*0123456789abcdef0123456789abcdef/);
@@ -345,7 +377,8 @@ try {
   assert.match(prodCSP, /font-src[^;]*https:\/\/fonts\.gstatic\.com/);
   assert.doesNotMatch(prodCSP, /script-src[^;]*'unsafe-inline'/);
   assert.match(prodCSP, /connect-src[^;]*https:\/\/cloudflareinsights\.com/);
-  await verifyProductAd(rcPage, prodCSP);
+  await verifyDeferredAd(`/product/${riceCookerFixture.slug}/`, rcPage, prodCSP);
+  await verifyDeferredAd(`/${riceGuide}/`, guide, prodCSP);
   for (const restrictedPrefix of ["/admin/\\*", "/checkout/\\*", "/cart/\\*", "/my-account/\\*", "/track/\\*"]) {
     const block = productionHeaders.match(new RegExp(`^${restrictedPrefix}\\n  Content-Security-Policy: (.+)$`, "m"))?.[1] || "";
     assert.ok(block, `Missing strict CSP override for ${restrictedPrefix}`);
@@ -363,9 +396,10 @@ try {
   }
   await run("python3", ["-c", "import sys,xml.etree.ElementTree as ET\nfor x in sys.argv[1:]: ET.parse(x)", ...["feed.xml", "blog/feed.xml", "sitemap-index.xml", "sitemap-0.xml"].map(f => join(work, "production", f))]);
 
-  await build("production", "product-ads-disabled", "");
-  const adFreeProduct = await read("product-ads-disabled", "product/fixture-rice-cooker-18l/index.html");
+  await build("production", "ads-disabled", { productSlot: "", contentSlot: "" });
+  const adFreeProduct = await read("ads-disabled", "product/fixture-rice-cooker-18l/index.html");
   assert.doesNotMatch(adFreeProduct, /googlesyndication\.com|data-ad-slot-wrap|src="\/ads\.js/);
+  assert.doesNotMatch(await read("ads-disabled", `${riceGuide}/index.html`), /googlesyndication\.com|data-ad-slot-wrap|src="\/ads\.js/);
 
   // Explicit hero product selection + homepage offers row.
   const prevHero = structuredClone(store.site.hero);
@@ -409,6 +443,7 @@ try {
   store.live.delivery = store.live.delivery.filter(zone => zone.id === "jashore");
   await build("preview", "preview");
   const next = await read("preview", `product/${product.slug}/index.html`);
+  assert.doesNotMatch(await read("preview", `${riceGuide}/index.html`), /googlesyndication\.com|data-ad-slot-wrap|src="\/ads\.js/);
   assert.doesNotMatch(next, /googlesyndication\.com|data-ad-slot-wrap|src="\/ads\.js/);
   const nextProduct = entities(next).find(item => item["@type"] === "Product");
   assert.equal(nextProduct.sku, "LB-0125");

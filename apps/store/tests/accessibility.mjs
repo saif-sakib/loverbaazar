@@ -6,6 +6,7 @@ const baseURL = process.env.SHOP_URL || "http://127.0.0.1:18788";
 const browser = await chromium.launch();
 const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 const page = await context.newPage();
+const riceGuide = "/rice-cooker-buying-guide-bangladesh/";
 const checked = [];
 const scan = async (name) => {
   const { violations } = await new AxeBuilder({ page })
@@ -20,7 +21,7 @@ try {
   await page.goto("/");
   const product = await page.locator('a[href^="/product/"]').first().getAttribute("href");
   const category = await page.locator('a[href^="/product-category/"]').first().getAttribute("href");
-  for (const route of ["/", category, product, "/shop/", "/online-shopping-jashore/", "/search/?q=cooker", "/cart/", "/wishlist/", "/checkout/", "/track/", "/my-account/", "/contact-us/", "/privacy-policy/", "/admin/"]) {
+  for (const route of ["/", category, product, "/shop/", "/blog/", riceGuide, "/online-shopping-jashore/", "/search/?q=cooker", "/cart/", "/wishlist/", "/checkout/", "/track/", "/my-account/", "/contact-us/", "/privacy-policy/", "/admin/"]) {
     await page.goto(route);
     await scan(route);
   }
@@ -73,7 +74,7 @@ try {
   // Reflow at two narrow CSS viewport sizes, including the 320 px WCAG width.
   for (const width of [320, 720]) {
     await page.setViewportSize({ width, height: 900 });
-    for (const route of ["/", "/shop/", "/online-shopping-jashore/", product, "/checkout/", "/admin/"]) {
+    for (const route of ["/", "/shop/", "/blog/", riceGuide, "/online-shopping-jashore/", product, "/checkout/", "/admin/"]) {
       await page.goto(route);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${route} overflowed at ${width}px`);
     }
